@@ -155,3 +155,12 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+target/
+src-tauri/gen/
+*.sqlite*
+*.db*
+*.pem
+cookies*
+auth-state*
+test-results/

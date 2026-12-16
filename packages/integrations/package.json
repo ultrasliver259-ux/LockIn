@@ -1,0 +1,6 @@
+{
+  "name": "@lockin/integrations",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts"
+}

@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS courses (
+ id TEXT PRIMARY KEY NOT NULL,
+ snapshot TEXT NOT NULL CHECK(json_valid(snapshot))
+);
+CREATE TABLE IF NOT EXISTS usage (
+ id INTEGER PRIMARY KEY,
+ created INTEGER NOT NULL DEFAULT(unixepoch()),
+ provider TEXT NOT NULL,
+ model TEXT NOT NULL,
+ tokens INTEGER,
+ micros INTEGER NOT NULL CHECK(micros >= 0)
+);
+CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), limit_micros INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rates (route TEXT NOT NULL, model TEXT NOT NULL, rate INTEGER NOT NULL, PRIMARY KEY(route,model));
+PRAGMA user_version=2;
