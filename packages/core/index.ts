@@ -123,3 +123,5 @@ export const demo: Course[] = [
     ],
   },
 ];
+export { assertCourses } from "./validate.ts";
+export { importExport, normalizedJson, type ExportParser } from "./import.ts";

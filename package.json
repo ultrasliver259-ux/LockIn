@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test": "node --test packages/core/*.test.ts",
+    "test": "node --test \"packages/**/*.test.ts\"",
     "lint": "tsc --noEmit && prettier --check src packages",
     "tauri": "tauri",
     "e2e": "playwright test"
