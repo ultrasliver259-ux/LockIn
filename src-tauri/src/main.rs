@@ -1,28 +1,57 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use lockin::{
     tutor::{self, Request, Route},
-    Course, Result, Store, Usage,
+    Course, Pending, Result, Settings, Store, Usage,
 };
 use tauri::{Manager, State};
 #[tauri::command]
-fn list_courses(db: State<'_, Store>) -> Result<Vec<Course>> {
+async fn list_courses(db: State<'_, Store>) -> Result<Vec<Course>> {
     db.courses()
 }
 #[tauri::command]
-fn save_courses(db: State<'_, Store>, courses: Vec<Course>) -> Result<()> {
+async fn save_courses(db: State<'_, Store>, courses: Vec<Course>) -> Result<()> {
     db.save(courses)
 }
 #[tauri::command]
-fn usage(db: State<'_, Store>) -> Result<Usage> {
+async fn usage(db: State<'_, Store>) -> Result<Usage> {
     db.usage()
 }
 #[tauri::command]
-fn set_key(route: Route, key: Option<String>) -> Result<()> {
+async fn set_key(route: Route, key: Option<String>) -> Result<()> {
     route.set_key(key)
 }
 #[tauri::command]
 async fn ask(db: State<'_, Store>, request: Request) -> Result<String> {
     tutor::ask(db.inner(), request).await
+}
+#[tauri::command]
+async fn delete_course(db: State<'_, Store>, id: String) -> Result<bool> {
+    db.delete_course(&id)
+}
+#[tauri::command]
+async fn has_key(route: Route) -> Result<bool> {
+    route.has_key()
+}
+#[tauri::command]
+async fn settings(db: State<'_, Store>, route: Route, model: String) -> Result<Settings> {
+    db.settings(&route, &model)
+}
+#[tauri::command]
+async fn save_settings(
+    db: State<'_, Store>,
+    route: Route,
+    model: String,
+    settings: Settings,
+) -> Result<()> {
+    db.save_settings(&route, &model, settings)
+}
+#[tauri::command]
+async fn pending(db: State<'_, Store>) -> Result<Vec<Pending>> {
+    db.pending()
+}
+#[tauri::command]
+async fn release_unbilled(db: State<'_, Store>, id: i64) -> Result<bool> {
+    db.release_unbilled(id)
 }
 fn main() {
     tauri::Builder::default()
@@ -39,7 +68,13 @@ fn main() {
             save_courses,
             usage,
             set_key,
-            ask
+            ask,
+            delete_course,
+            has_key,
+            settings,
+            save_settings,
+            pending,
+            release_unbilled
         ])
         .run(tauri::generate_context!())
         .expect("Could not start LockIn");

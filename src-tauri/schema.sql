@@ -10,4 +10,6 @@ CREATE TABLE IF NOT EXISTS usage (
  tokens INTEGER,
  micros INTEGER NOT NULL CHECK(micros >= 0)
 );
-PRAGMA user_version=1;
+CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), limit_micros INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rates (route TEXT NOT NULL, model TEXT NOT NULL, rate INTEGER NOT NULL, PRIMARY KEY(route,model));
+PRAGMA user_version=2;
