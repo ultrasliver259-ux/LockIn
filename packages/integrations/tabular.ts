@@ -136,6 +136,17 @@ export function identityCells(row: string[]) {
   return row.filter((c) => IDENTITY.test(key(c)) || key(c) === "name").length;
 }
 
+/** The normalized header label when a cell is a known gradebook or identity
+ * header name, otherwise null. Used by the inspect script, which must never
+ * print unknown cell text because it may be student data. */
+export function knownHeader(cell: string): string | null {
+  const k = key(cell);
+  if (IDENTITY.test(k) || k === "name") return k;
+  for (const aliases of Object.values(ALIASES))
+    if (aliases.includes(k)) return k;
+  return null;
+}
+
 export function assertNotRoster(row: string[], cols: Columns) {
   if (hasIdentity(row, cols)) throw new ExportError("MULTIPLE_STUDENTS");
 }

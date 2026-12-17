@@ -72,7 +72,7 @@ export function detectAdapter(text: string): SchoolAdapter | null {
   if (!looksLikeHtml(text)) return null;
   const doc = readHtml(text.slice(0, 512 * 1024));
   const hay = [...doc.hosts, doc.title].join(" ").toLowerCase();
-  if (/infinitecampus|campus (?:student|parent)/.test(hay))
+  if (/infinite ?campus|campus (?:student|parent|portal)/.test(hay))
     return infiniteCampus;
   if (/jupitered|jupiter ed|jupiter grades/.test(hay)) return jupiterEd;
   if (/classroom\.google\.com/.test(hay)) return googleClassroom;

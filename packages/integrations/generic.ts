@@ -148,6 +148,32 @@ const GENERIC_HEADINGS =
 const CATEGORY_HEADING =
   /^(.*?)\s*[(\[]?\s*(?:weight(?:ed)?|worth)?\s*:?\s*(\d+(?:\.\d+)?)\s*%\s*(?:of (?:the )?grade)?\s*[)\]]?$/i;
 
+/** Index of a table's header row. Saved portal tables often open with a
+ * title or term row above the real header, so the first few rows are
+ * searched. A roster header found there wins, so the caller refuses it. */
+export function headerRow(rows: string[][]) {
+  for (let i = 0; i < Math.min(rows.length, 5); i++) {
+    const cols = mapHeader(rows[i]);
+    if (
+      (hasIdentity(rows[i], cols) &&
+        (isAssignmentHeader(cols) || cols.score !== undefined)) ||
+      isAssignmentHeader(cols) ||
+      isWeightHeader(cols) ||
+      isAttendanceHeader(cols)
+    )
+      return i;
+  }
+  return 0;
+}
+
+/** How analyzeHtml treats a heading. Exported for the inspect script. */
+export function headingKind(text: string) {
+  if (/^attendance\b/i.test(text) || GENERIC_HEADINGS.test(text))
+    return "ignored";
+  const cat = CATEGORY_HEADING.exec(text);
+  return cat && cat[1] ? "weighted-category" : "course-or-category";
+}
+
 export async function analyzeHtml(
   text: string,
   source: string,
@@ -198,7 +224,9 @@ export async function analyzeHtml(
       }
       continue;
     }
-    const [head, ...rows] = block.rows;
+    const at = headerRow(block.rows);
+    const head = block.rows[at];
+    const rows = block.rows.slice(at + 1);
     if (!head) continue;
     const cols = mapHeader(head);
     if (hasIdentity(head, cols)) {
