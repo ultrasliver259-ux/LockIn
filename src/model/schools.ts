@@ -12,19 +12,22 @@ export const schoolSources: readonly SchoolSource[] = [
     id: "google-classroom",
     title: "Google Classroom",
     parser: null,
-    detail: "No Classroom export parser is registered in this build.",
+    detail:
+      "No Classroom parser is connected to this screen. Live sync is not available.",
   },
   {
     id: "infinite-campus",
     title: "Infinite Campus",
     parser: null,
-    detail: "No Infinite Campus export parser is registered in this build.",
+    detail:
+      "An offline parser for some Campus report text is in the integrations package. This screen does not call it yet.",
   },
   {
     id: "jupiter-ed",
     title: "Jupiter Ed",
     parser: null,
-    detail: "No Jupiter Ed export parser is registered in this build.",
+    detail:
+      "An offline parser for a class Grades page is in the integrations package. This screen does not call it yet.",
   },
   {
     id: "json",

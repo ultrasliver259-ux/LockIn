@@ -132,7 +132,12 @@ export function upcomingAssessments(courses: readonly Course[], now: number) {
 }
 
 export function estimateMinutes(assignment: Assignment, override?: number) {
-  if (assignment.status === "graded" || assignment.status === "bonus") return 0;
+  if (
+    assignment.status === "graded" ||
+    assignment.status === "bonus" ||
+    assignment.status === "submitted"
+  )
+    return 0;
   if (override !== undefined && Number.isFinite(override) && override > 0) {
     return Math.min(24 * 60, Math.round(override));
   }

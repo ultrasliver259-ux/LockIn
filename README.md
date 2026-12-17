@@ -13,17 +13,17 @@ LockIn is an open-source, local-first desktop application for academic productiv
 
 ## Features
 
-| Feature | Current status |
-| --- | --- |
-| Study queue | The assignments screen ranks pending and missing work by grade impact, missing status, and due date. Turned-in `submitted` work stays out of the grade and out of that queue. |
-| Weighted grade calculation | Implemented: supports weighted categories, missing and pending work, and extra credit. `submitted` work is excluded from the grade. |
-| Grade recovery | The gradebook projects hypothetical scores for a course. It does not write them until you confirm, and the sample desk is never saved. |
-| GPA calculation | Implemented in the engine: credit-weighted 0–4 GPA with default grading thresholds; AP/IB honors adjustments and school-specific scales are not yet supported. |
-| Local course storage | SQLite backend supports validated course snapshots, atomic saves, and deletion. The interface reads saved courses in the desktop app. |
-| School data imports | Normalized JSON import is available in the desktop app. Offline parsers for a Jupiter class Grades page and some Infinite Campus text live in `packages/integrations` and are not connected to the schools screen yet. |
-| AI tutoring | The tutor screen can send text you choose for hints, review, and practice. Live provider verification is still pending, and active assessments are refused. |
-| AI settings and usage | The providers screen stores keys through the desktop credential commands, edits the local rate and lifetime ceiling, and shows usage and unbilled reservations. |
-| Native Windows builds | x64 and ARM64 executables targeted by CI; installation and runtime validation remain pending. |
+| Feature                    | Current status                                                                                                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Study queue                | The assignments screen ranks pending and missing work by grade impact, missing status, and due date. Turned-in `submitted` work stays out of the grade and out of that queue.                                          |
+| Weighted grade calculation | Implemented: supports weighted categories, missing and pending work, and extra credit. `submitted` work is excluded from the grade.                                                                                    |
+| Grade recovery             | The gradebook projects hypothetical scores for a course. It does not write them until you confirm, and the sample desk is never saved.                                                                                 |
+| GPA calculation            | Implemented in the engine: credit-weighted 0–4 GPA with default grading thresholds; AP/IB honors adjustments and school-specific scales are not yet supported.                                                         |
+| Local course storage       | SQLite backend supports validated course snapshots, atomic saves, and deletion. The interface reads saved courses in the desktop app.                                                                                  |
+| School data imports        | Normalized JSON import is available in the desktop app. Offline parsers for a Jupiter class Grades page and some Infinite Campus text live in `packages/integrations` and are not connected to the schools screen yet. |
+| AI tutoring                | The tutor screen can send text you choose for hints, review, and practice. Live provider verification is still pending, and active assessments are refused.                                                            |
+| AI settings and usage      | The providers screen stores keys through the desktop credential commands, edits the local rate and lifetime ceiling, and shows usage and unbilled reservations.                                                        |
+| Native Windows builds      | x64 and ARM64 executables targeted by CI; installation and runtime validation remain pending.                                                                                                                          |
 
 The first screen asks for a synthetic sample desk or an empty saved desk. The sample desk stays in this browser profile and is not written to the database. In the desktop app, saved courses, authorized JSON import, provider keys, and tutor requests go through `src/ipc.ts`. The browser preview explains those actions and does not call them.
 
@@ -69,12 +69,12 @@ Use a native ARM64 or x64 toolchain matching your Windows device. Installer gene
 
 ## Platform compatibility
 
-| Platform | Foundation support |
-| --- | --- |
-| Windows x64 | Automated native desktop build and Rust tests |
-| Windows ARM64 | Automated native desktop build and Rust tests |
-| Linux | Browser demo, TypeScript checks, and backend tests without desktop dependencies in CI |
-| macOS | Not currently validated by the CI workflow |
+| Platform      | Foundation support                                                                    |
+| ------------- | ------------------------------------------------------------------------------------- |
+| Windows x64   | Automated native desktop build and Rust tests                                         |
+| Windows ARM64 | Automated native desktop build and Rust tests                                         |
+| Linux         | Browser demo, TypeScript checks, and backend tests without desktop dependencies in CI |
+| macOS         | Not currently validated by the CI workflow                                            |
 
 Passing CI demonstrates compilation and automated test coverage, not a guarantee of desktop startup or hardware compatibility. See the [Foundation workflow](.github/workflows/ci.yml) and the [latest runs](https://github.com/ultrasliver259-ux/LockIn/actions/workflows/ci.yml).
 
@@ -84,15 +84,15 @@ AI assistance is optional and intended for learning: explanations, original prac
 
 The foundation contains backend routes for the following providers. A route is not a claim that every model or live provider account has been tested.
 
-| Provider | Backend interface |
-| --- | --- |
-| OpenAI | Chat Completions |
-| Anthropic | Messages |
-| Google Gemini | OpenAI-compatible API |
-| xAI | OpenAI-compatible API |
-| OpenRouter | OpenAI-compatible API |
-| Ollama | Local OpenAI-compatible API |
-| Custom | Explicit HTTPS OpenAI-compatible endpoint |
+| Provider      | Backend interface                         |
+| ------------- | ----------------------------------------- |
+| OpenAI        | Chat Completions                          |
+| Anthropic     | Messages                                  |
+| Google Gemini | OpenAI-compatible API                     |
+| xAI           | OpenAI-compatible API                     |
+| OpenRouter    | OpenAI-compatible API                     |
+| Ollama        | Local OpenAI-compatible API               |
+| Custom        | Explicit HTTPS OpenAI-compatible endpoint |
 
 Ollama is the local inference option; it uses the loopback service on the user's own computer. No API key is needed for the local route. Model performance depends on the computer and the chosen model.
 
@@ -123,15 +123,15 @@ flowchart TD
     Rust --> AI["Optional AI provider"]
 ```
 
-| Layer | Technology / responsibility |
-| --- | --- |
-| Desktop shell | Tauri 2 |
-| Frontend | React 19, TypeScript, Vite 7 |
-| Academic engine | Pure TypeScript in `packages/core` |
-| Integration interfaces | `packages/integrations`; offline parser contract |
-| Native backend | Rust, Tauri commands, reqwest |
-| Persistent storage | SQLite via rusqlite; schema version 2 |
-| Credential storage | OS-native keyring integration |
+| Layer                  | Technology / responsibility                                         |
+| ---------------------- | ------------------------------------------------------------------- |
+| Desktop shell          | Tauri 2                                                             |
+| Frontend               | React 19, TypeScript, Vite 7                                        |
+| Academic engine        | Pure TypeScript in `packages/core`                                  |
+| Integration interfaces | `packages/integrations`; offline parser contract                    |
+| Native backend         | Rust, Tauri commands, reqwest                                       |
+| Persistent storage     | SQLite via rusqlite; schema version 2                               |
+| Credential storage     | OS-native keyring integration                                       |
 | Automated verification | Node test runner, Playwright, Rust tests and Clippy, GitHub Actions |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [API_CONTRACTS.md](API_CONTRACTS.md) for the detailed component boundaries and data contracts.

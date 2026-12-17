@@ -36,6 +36,25 @@ const providerNotes: Record<string, Partial<Record<ProviderId, string>>> = {
   },
 };
 
+const exportReasons: Record<string, string> = {
+  UNSUPPORTED_FORMAT: "This file is not a format LockIn can read.",
+  MALFORMED_JSON: "The JSON in this file could not be read.",
+  MALFORMED_CSV: "The CSV in this file could not be read.",
+  MISSING_COLUMNS: "The file is missing columns LockIn needs.",
+  MULTIPLE_STUDENTS:
+    "This file looks like it contains more than one student's records.",
+  AMBIGUOUS_RECORDS:
+    "This file looks like it contains more than one student's records.",
+  NO_COURSES: "The file did not contain any courses.",
+  TOO_LARGE: "The file is over the 5 MB import limit.",
+};
+
+export function explainExport(code: string, reason?: string) {
+  const base = explain(code);
+  const detail = reason ? exportReasons[reason] : undefined;
+  return detail ? { ...base, detail } : base;
+}
+
 export function explain(code: string, provider?: ProviderId) {
   const specific = provider ? providerNotes[code]?.[provider] : undefined;
   const messages: Record<string, { title: string; detail: string }> = {
@@ -96,6 +115,25 @@ export function explain(code: string, provider?: ProviderId) {
       title: "The export source does not match its course ids",
       detail:
         "Each course id must start with the parser source, a colon, and then a name. JSON imports use json:.",
+    },
+    ABORTED: {
+      title: "The action was cancelled",
+      detail: "Nothing was saved. You can try the same file again.",
+    },
+    CONSENT_REQUIRED: {
+      title: "Consent is required before that request",
+      detail:
+        "LockIn did not send the text. Confirm that you want it sent, then try again.",
+    },
+    INVALID_IMPORT: {
+      title: "The import was rejected",
+      detail:
+        "The desktop app did not save this file. Review the preview before trying again.",
+    },
+    ACCESS_DENIED: {
+      title: "The file could not be opened",
+      detail:
+        "The desktop app was not allowed to read that file. Choose it again.",
     },
     EXPORT_TOO_LARGE: {
       title: "The export is over 5 MB",

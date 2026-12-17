@@ -62,7 +62,7 @@ export function Schools() {
     <>
       <PageTitle
         title="School connections"
-        lede="Automatic synchronization is not available. This build imports only a file you choose. Claude is adding school-specific parsers."
+        lede="Automatic synchronization is not available. This screen imports a normalized JSON file you choose. Offline Jupiter and Campus parsers are not connected here yet."
       />
       <div className="stack">
         {message ? <Alert>{message}</Alert> : null}

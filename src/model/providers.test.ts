@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { explain } from "./errors.ts";
+import { explain, explainExport } from "./errors.ts";
 import {
   buildRoute,
   dollarsToMicros,
@@ -63,4 +63,13 @@ test("provider errors stay generic and do not echo keys", () => {
   assert.match(explain("PROVIDER_REJECTED", "anthropic").detail, /x-api-key/);
   assert.match(explain("DESKTOP_ONLY").detail, /desktop/i);
   assert.equal(JSON.stringify(explain("IPC_FAILURE")).includes("sk-"), false);
+  assert.match(
+    explainExport("INVALID_EXPORT", "MULTIPLE_STUDENTS").detail,
+    /more than one student/,
+  );
+  assert.match(explain("ABORTED").detail, /Nothing was saved/);
+  assert.equal(
+    explainExport("INVALID_EXPORT", "NOT_A_REASON").detail,
+    explain("INVALID_EXPORT").detail,
+  );
 });

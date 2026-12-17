@@ -6,11 +6,13 @@ import {
   dailyBriefing,
   diffGrades,
   dueToday,
+  estimateMinutes,
   missingAssignments,
   planBlocks,
   pointsFor,
   scoreNeeded,
   upcomingAssessments,
+  workload,
 } from "./academic.ts";
 import { sampleCourses } from "./preview.ts";
 
@@ -26,6 +28,36 @@ test("sample algebra keeps the foundation projection", () => {
   if (needed > 0.01) {
     assert.ok((grade(applyScore(algebra, "2", needed - 0.01)) ?? 100) < 90);
   }
+});
+
+test("submitted work stays out of the grade and the queue", () => {
+  const [algebra] = sampleCourses(now);
+  const submitted = {
+    ...algebra,
+    assignments: [
+      ...algebra.assignments,
+      {
+        id: "handed",
+        title: "Lab check-in",
+        category: "practice",
+        due: now,
+        possible: 10,
+        status: "submitted" as const,
+      },
+    ],
+  };
+  assert.equal(grade(submitted), grade(algebra));
+  assert.equal(estimateMinutes(submitted.assignments.at(-1)!), 0);
+  assert.equal(
+    dueToday([submitted], now).some((item) => item.id === "handed"),
+    false,
+  );
+  assert.equal(
+    workload([submitted], {}).items.some(
+      (item) => item.assignment.id === "handed",
+    ),
+    false,
+  );
 });
 
 test("points follow the core GPA thresholds", () => {

@@ -48,6 +48,15 @@ export function Assignments() {
         courseTitle: course.title,
       })),
   );
+  const turnedIn = courses.flatMap((course) =>
+    course.assignments
+      .filter((assignment) => assignment.status === "submitted")
+      .map((assignment) => ({
+        ...assignment,
+        courseId: course.id,
+        courseTitle: course.title,
+      })),
+  );
   const titled = ranked.map((item) => ({
     ...item,
     courseTitle:
@@ -65,10 +74,14 @@ export function Assignments() {
   const extra = bonus.filter(
     (item) => courseId === "all" || item.courseId === courseId,
   );
+  const handedIn = turnedIn.filter(
+    (item) => courseId === "all" || item.courseId === courseId,
+  );
   const showQueue = filter !== "bonus";
   const showExtra = filter === "all" || filter === "bonus";
+  const showTurnedIn = filter === "all";
   const selected =
-    [...titled, ...bonus].find(
+    [...titled, ...bonus, ...turnedIn].find(
       (item) =>
         item.id === openId &&
         (courseId === "all" || item.courseId === courseId),
@@ -147,6 +160,29 @@ export function Assignments() {
             ))
           ) : (
             <p className="muted">Nothing in this filter is waiting.</p>
+          )}
+        </section>
+      ) : null}
+      {showTurnedIn && courses.length ? (
+        <section className="panel" style={{ marginTop: 14 }}>
+          <h2>Turned in</h2>
+          {handedIn.length ? (
+            handedIn.map((item) => (
+              <TaskRow
+                key={`${item.courseId}-${item.id}`}
+                item={item}
+                minutes={0}
+                onOpen={() => {
+                  setCourseId(item.courseId);
+                  setOpenId(item.id);
+                }}
+              />
+            ))
+          ) : (
+            <p className="muted">
+              Nothing is marked turned in. Submitted work stays out of the grade
+              and out of the priority queue.
+            </p>
           )}
         </section>
       ) : null}
@@ -231,7 +267,9 @@ function TaskRow({
           {minutes ? ` · ${formatDuration(minutes)} estimate` : ""}
         </p>
       </div>
-      <Pill tone={item.status}>{item.status}</Pill>
+      <Pill tone={item.status}>
+        {item.status === "submitted" ? "Turned in" : item.status}
+      </Pill>
       <Button onClick={onOpen}>Details</Button>
     </article>
   );
