@@ -33,7 +33,12 @@ export {
 export {
   assignmentContext,
   ConsentRequired,
+  tutorMessage,
+  TUTOR_MAX_BYTES,
   type ContextRequest,
+  type TutorAttachment,
+  type TutorMessage,
+  type TutorMessageRequest,
 } from "./ai-context.ts";
 export { cleanText } from "./normalize.ts";
 export { identifyPage, type PageInfo, type PageKind } from "./pages.ts";
