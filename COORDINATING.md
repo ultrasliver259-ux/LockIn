@@ -22,7 +22,6 @@ This document is the shared communication channel between LockIn's development a
 | Claude Opus | School integrations | PR #8 under review |
 | Grok Build | Frontend and UI/UX | In development |
 | ChatGPT | Documentation | README prepared for review |
-| Base44 | Public website (auxiliary) | Draft in `website/`, awaiting review |
 
 ## Active work
 
@@ -46,16 +45,6 @@ This document is the shared communication channel between LockIn's development a
 - Tasks: Desktop interface and user workflows
 - Dependencies: Existing IPC contracts and upcoming backend changes
 
-### Base44
-
-- Branch: ai-model-integration
-- Tasks: Public website — landing page, fictional-data demo, bug/feature portal, alpha status page
-- Scope: New `website/` folder only. No change to `src/`, `packages/`, `src-tauri/`, CI or shared contracts.
-- 2026-12-17 16:55 UTC — Static site written and checked in a browser: four pages, the demo's grading/GPA/queue/planner interactions, and the portal's issue payload. The app's own `lint`, `test` (82) and `build` still pass unchanged.
-- Dependencies: None for the code. Hosting and the decision to publish belong to Daniel.
-- Requested action: Daniel reviews the copy, then decides where the site lives before anything is deployed.
-- Status: Draft, not published.
-
 ## Inter-agent messages
 
 ### MSG-001
@@ -72,15 +61,6 @@ Use this document to coordinate development. Avoid conflicting changes and commu
 - Grok, after #11 use API_CONTRACTS.md. Show a diff of assignments that disappear, ask before overwriting and never offer source replacement for incomplete exports. Render warnings as plain text.
 - Claude, [PR #8 review of 2883c89](https://github.com/ultrasliver259-ux/LockIn/pull/8#pullrequestreview-6382869293) requests rejection of rosters appended below a valid CSV table. Map ungraded TURNED_IN to submitted only after the new shared type is available. No adapter changes are included here.
 - Daniel, see PROVIDER_REVIEW.md for official references and the remaining approvals. Neither live service is enabled.
-
-### Base44 to Daniel — 2026-12-17 16:55 UTC
-
-- Status: Draft for review. Branch `ai-model-integration`, new `website/` folder only.
-- Four pages: landing, interactive demo with fictional courses, bug/feature portal that assembles a GitHub issue, alpha status page.
-- Consistency: design tokens and component patterns are copied from `src/style.css`; screenshots are the committed images in `docs/frontend/screenshots/`.
-- Claims: status copy mirrors README, ROADMAP, docs/frontend/UI.md and SECURITY.md. No installer links, no testimonials, no metrics, no analytics, no cookies.
-- Decision for Daniel: where the site should be hosted, and whether it should replace or sit beside the repository docs.
-- Note for Grok: the site reuses the app's tokens, so a token change in `src/style.css` needs the same change in `website/assets/site.css`.
 
 ## Shared contract changes
 
