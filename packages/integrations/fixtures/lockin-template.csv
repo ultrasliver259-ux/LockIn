@@ -1,0 +1,8 @@
+course,course_id,credits,category,category_weight,assignment,assignment_id,due,status,score,points_possible,extra_credit
+Synthetic Physics,phys-101,1,Labs,50,Pendulum lab,a1,2026-11-14,graded,18,20,
+Synthetic Physics,phys-101,1,Labs,50,Optics lab,a2,2026-12-01,missing,,20,
+Synthetic Physics,phys-101,1,Tests,50,"Kinematics test, part 1",a3,2026-11-21,graded,40,50,
+Synthetic Physics,phys-101,1,Tests,50,Energy test,a4,2027-01-15,pending,,50,
+Synthetic Physics,phys-101,1,Tests,50,Challenge problem,a5,2026-11-21,,3,,yes
+Synthetic Physics,phys-101,1,Tests,50,Challenge problem,a5,2026-11-21,,3,,yes
+Synthetic Art,,0.5,,,"Sketchbook ""week 3""",,12/12/2026,,8,10,
