@@ -79,11 +79,23 @@ export function ChatGptPanel() {
     setError(null);
     setNotice(null);
     const result = await gateway.connectChatGpt(eligible && consent);
+    setError(null);
     setEligible(false);
     setConsent(false);
     if (result.ok) setStatus(result.value);
+    else if (result.code === "CHATGPT_AUTH_CANCELLED")
+      setNotice("Sign-in canceled. You can close the browser tab.");
     else setError(describe(result.code));
     setAction(null);
+  }
+
+  async function cancelConnect() {
+    const result = await gateway.cancelChatGptConnect();
+    if (!result.ok) setError(describe(result.code));
+    else if (!result.value)
+      setError(
+        "There is no pending browser callback to cancel. Check the sign-in status before retrying.",
+      );
   }
 
   async function disconnect() {
@@ -226,6 +238,9 @@ export function ChatGptPanel() {
           ) : null}
         </>
       )}
+      {action === "connecting" ? (
+        <Button onClick={() => void cancelConnect()}>Cancel sign-in</Button>
+      ) : null}
       <p role="status">
         {action === "connecting"
           ? "Complete sign-in in your system browser."

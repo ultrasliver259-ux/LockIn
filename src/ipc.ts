@@ -49,6 +49,7 @@ export interface ChatGptModel {
 export const desktop = {
   chatgptConnect: (eligibleAndConsented: boolean) =>
     invoke<ChatGptStatus>("chatgpt_connect", { eligibleAndConsented }),
+  chatgptCancelConnect: () => invoke<boolean>("chatgpt_cancel_connect"),
   chatgptStatus: () => invoke<ChatGptStatus>("chatgpt_status"),
   chatgptDisconnect: () => invoke<boolean>("chatgpt_disconnect"),
   chatgptModels: () => invoke<ChatGptModel[]>("chatgpt_models"),
@@ -125,6 +126,7 @@ const errors = [
   "ACCESS_DENIED",
   "CHATGPT_AUTH_FAILED",
   "CHATGPT_AUTH_TIMEOUT",
+  "CHATGPT_AUTH_CANCELLED",
   "CHATGPT_BROWSER_FAILED",
   "CHATGPT_REAUTH_REQUIRED",
   "CHATGPT_CONSENT_DECLINED",

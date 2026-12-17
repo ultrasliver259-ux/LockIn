@@ -21,7 +21,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::Mutex,
+    sync::{oneshot, Mutex},
     time::{timeout, Instant},
 };
 
@@ -66,6 +66,7 @@ struct Session {
 pub struct ChatGpt {
     path: PathBuf,
     session: Mutex<Session>,
+    pending_connect: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 #[derive(Serialize)]
@@ -343,6 +344,7 @@ impl ChatGpt {
         Self {
             path,
             session: Mutex::new(Session::default()),
+            pending_connect: Mutex::new(None),
         }
     }
 
@@ -369,6 +371,33 @@ impl ChatGpt {
             connected,
             plan_usage_granted: connected,
         })
+    }
+
+    pub async fn cancel_connect(&self) -> bool {
+        self.pending_connect
+            .lock()
+            .await
+            .take()
+            .is_some_and(|sender| sender.send(()).is_ok())
+    }
+
+    async fn wait_for_callback<T>(
+        &self,
+        callback: impl std::future::Future<Output = Result<T>>,
+    ) -> Result<T> {
+        let (sender, mut cancellation) = oneshot::channel();
+        *self.pending_connect.lock().await = Some(sender);
+        let result = tokio::select! {
+            biased;
+            _ = &mut cancellation => Err("CHATGPT_AUTH_CANCELLED"),
+            result = callback => result,
+        };
+        let mut pending = self.pending_connect.lock().await;
+        if pending.take().is_none() {
+            // A cancellation accepted while the callback was returning wins.
+            return Err("CHATGPT_AUTH_CANCELLED");
+        }
+        result
     }
 
     pub async fn connect(&self, eligible_and_consented: bool) -> Result<Status> {
@@ -415,8 +444,12 @@ impl ChatGpt {
             // A new explicit connect after a declined or expired grant may request consent again.
             authorize.query_pairs_mut().append_pair("prompt", "consent");
         }
-        open::that_detached(authorize.as_str()).map_err(|_| "CHATGPT_BROWSER_FAILED")?;
-        let (code, client_id) = receive(listener, &redirect, &state, issued).await?;
+        let (code, client_id) = self
+            .wait_for_callback(async {
+                open::that_detached(authorize.as_str()).map_err(|_| "CHATGPT_BROWSER_FAILED")?;
+                receive(listener, &redirect, &state, issued).await
+            })
+            .await?;
         let client = client()?;
         let tokens = token(
             &client,
@@ -668,6 +701,34 @@ async fn revoke(id: &str, refresh: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn cancelling_a_pending_sign_in_closes_its_loopback_listener() {
+        let chatgpt = ChatGpt::new(PathBuf::new());
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let redirect = Url::parse(&format!("http://{address}{CALLBACK}")).unwrap();
+        let cancel = async {
+            loop {
+                if chatgpt.cancel_connect().await {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let (result, ()) = timeout(Duration::from_secs(2), async {
+            tokio::join!(
+                chatgpt.wait_for_callback(receive(listener, &redirect, "state", None)),
+                cancel
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(result, Err("CHATGPT_AUTH_CANCELLED"));
+        assert!(TcpStream::connect(address).await.is_err());
+        assert!(!chatgpt.cancel_connect().await);
+        assert_eq!(chatgpt.wait_for_callback(async { Ok(42) }).await, Ok(42));
+    }
+
     #[test]
     fn callback_checks_state_path_and_client_binding() {
         let redirect = Url::parse("http://127.0.0.1:1455/auth/callback").unwrap();

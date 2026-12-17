@@ -21,6 +21,7 @@
     "allow-import-metadata",
     "allow-replace-source",
     "allow-chatgpt-connect",
+    "allow-chatgpt-cancel-connect",
     "allow-chatgpt-status",
     "allow-chatgpt-disconnect",
     "allow-chatgpt-models",
