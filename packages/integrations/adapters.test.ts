@@ -824,6 +824,31 @@ test("a Worth column rescales only on a Jupiter Grades page", async () => {
   });
 });
 
+test("Worth reads the next cell only across a real colspan", async () => {
+  const jupiter = (header: string) =>
+    '<!doctype html><title>Jupiter</title><form name="form1">' +
+    '<input type="hidden" name="from" value="grades">' +
+    '<table><tr><td class="wide"><div class="big">Synthetic Algebra-A</div></td></tr></table>' +
+    `<table><tr><th>Assignment</th><th>Score</th>${header}</tr>` +
+    "<tr><td>Quiz</td><td>8/10</td><td>×</td><td>100</td></tr>" +
+    "<tr><td>Test</td><td>6/10</td><td></td><td>10</td></tr></table></form>";
+  const points = async (page: string) =>
+    (await run(jupiterEd, page)).courses[0].assignments.map((a) => [
+      "earned" in a ? a.earned : null,
+      a.possible,
+    ]);
+  // An ordinary blank header cell after Worth: the next column is separate.
+  assert.deepEqual(await points(jupiter("<th>Worth</th><th></th>")), [
+    [8, 10],
+    [6, 10],
+  ]);
+  // Worth spanning two columns: "×" and the number are one value.
+  assert.deepEqual(await points(jupiter('<th colspan="2">Worth</th>')), [
+    [80, 100],
+    [6, 10],
+  ]);
+});
+
 test("an attendance-only page yields no invented course", async () => {
   await zeroSaves(
     infiniteCampus,

@@ -286,8 +286,11 @@ export async function analyzeHtml(
       const wi = hints.jupiterGrades
         ? head.findIndex((h) => /^worth$/i.test(h.trim()))
         : -1;
+      // The next cell belongs to Worth only if the header cell spans it.
       const worth =
-        wi >= 0 ? { col: wi, spansNext: head[wi + 1] === "" } : undefined;
+        wi >= 0
+          ? { col: wi, spansNext: (block.spans[at]?.[wi] ?? 1) >= 2 }
+          : undefined;
       for (const r of rows) {
         const a = rowToAssignment(
           r,
