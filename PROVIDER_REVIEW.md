@@ -40,3 +40,11 @@ Use the [Classroom authorization guide](https://developers.google.com/workspace/
 [Workspace for Education policy](https://support.google.com/a/answer/13288950?hl=en) blocks unconfigured apps for users designated under 18. The district must evaluate the client ID and configure access for the intended organizational units and specific Google data. Obtain required parental consent and school data agreements. Administrator approval and the student’s own authorization are separate.
 
 Rust should allowlist Google hosts, disable redirects and fetch every page. Project only the current student’s necessary fields into a token-free bundle. Omit names, emails, narrative content and attachments. Never infer missing work from incomplete submissions. Never replace on partial pagination, failed authorization, truncation, skipped courses or account changes. Keep replacement manual until completeness and account isolation are established. No live access until Daniel, Google where required, and the school approve.
+
+## Offline backend preparation
+
+The Rust Classroom projector consumes complete results for one authorized student and course. It emits only fields read by the existing bundle parser. It rejects cross-account records, duplicate submissions, foreign coursework and missing joins before producing a bundle. A future fetcher must establish the account identity, verify complete pagination, apply a total size cap and supply the trusted student ID. The projector is intentionally conservative when the API omits a submission for published coursework.
+
+The Rust Responses decoder handles bounded HTTP SSE chunks and emits text deltas. It requires a completion event, distinguishes usage-limit and usage-unavailable failures, and treats an interrupted stream as incomplete. A future transport must handle HTTP status errors, validate content type, close on cancellation and forward events only to the initiating main webview. The decoder follows the published protocol without devkit code.
+
+Neither module exposes IPC or opens a network connection. Google Desktop registration and authorization for the intended test account are pending. The ChatGPT plan route awaits the maintainer's terms and student-safety decision.
