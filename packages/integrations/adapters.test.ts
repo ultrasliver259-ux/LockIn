@@ -813,6 +813,39 @@ test("Jupiter IDs stay the same when a title or due date changes", async () => {
   assert.notEqual(r.courses[0].assignments[0].id, "ja10000099");
 });
 
+test("the Jupiter class number holds when the page has a course heading", async () => {
+  const page = (body: string) =>
+    '<!doctype html><title>Jupiter</title><form name="form1">' +
+    '<input type="hidden" name="from" value="grades">' +
+    '<input type="hidden" name="class1" value="123">' +
+    body +
+    "</form>";
+  const table =
+    "<table><tr><th>Assignment</th><th>Score</th></tr>" +
+    '<tr click="goassign(1234)"><td>Quiz</td><td>8/10</td></tr></table>';
+  const ids = async (text: string) =>
+    (await run(jupiterEd, text)).courses.map((c) => [
+      c.id,
+      ...c.assignments.map((a) => a.id),
+    ]);
+  const expected = [["jupitered:jc123", "ja1234"]];
+  assert.deepEqual(await ids(page(table)), expected);
+  // A heading, then the same heading renamed: the course ID holds.
+  assert.deepEqual(await ids(page("<h2>Course A</h2>" + table)), expected);
+  assert.deepEqual(await ids(page("<h2>Course B</h2>" + table)), expected);
+  // Two courses on one page: the single class number names neither.
+  const two = await ids(
+    page(
+      "<h2>Course A</h2>" +
+        table +
+        "<h2>Course B</h2>" +
+        table.replace("1234", "5678").replace("Quiz", "Test"),
+    ),
+  );
+  assert.equal(two.length, 2);
+  assert.ok(two.every(([id]) => id !== "jupitered:jc123"));
+});
+
 test("a Worth column rescales only on a Jupiter Grades page", async () => {
   const points = (r: ImportReport) =>
     r.courses[0].assignments.map((a) => [

@@ -226,7 +226,6 @@ export async function analyzeHtml(
   const ensureCourse = () => {
     if (!course) {
       course = {
-        nativeId: hints.courseId ?? null,
         title: fallbackTitle,
         weights: {},
         assignments: [],
@@ -326,6 +325,11 @@ export async function analyzeHtml(
     }
   }
   const useful = raws.filter((r) => r.assignments.length > 0);
+  // The page's class number names one class. It is used only when the page
+  // yields exactly one course, whether titled by a heading or not, so it
+  // can never merge two different courses.
+  if (hints.courseId && useful.length === 1)
+    useful[0].nativeId = hints.courseId;
   if (!useful.length) throw new ExportError("NO_COURSES");
   return finish(source, "html", useful, warnings, opts, attendance);
 }
