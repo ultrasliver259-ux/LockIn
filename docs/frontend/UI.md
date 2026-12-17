@@ -13,31 +13,31 @@ Appearance, class colors, estimates, and the desk choice live in `localStorage` 
 
 ## Screens
 
-| Screen        | What it shows                                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview      | Current GPA, target GPA, today's work, missing work, upcoming assessments, open-work minutes, recent grade notes, and a daily briefing. |
-| Assignments   | Priority queue, class filter, due dates, local time estimates, extra credit, makeup work, and a details drawer.                         |
-| Gradebook     | Weighted categories, scores, hypothetical sliders, the score required for a target percent, and semester GPA projections.               |
-| Calendar      | Month grid of due dates.                                                                                                                |
-| Study planner | Session-sized blocks that fit a local minute budget.                                                                                    |
-| Analytics     | GPA scenarios and per-course percent.                                                                                                   |
-| Tutor         | Class threads, provider and model fields, practice, flashcards, and a usage pill. A connected ChatGPT account is a separate provider.   |
-| Notices       | Local reminders derived from the courses on screen. These are not push notifications.                                                   |
-| Schools       | Source cards, file import, preview, validation, duplicate ids, and a locally noted import time.                                         |
-| Providers     | The seven routes, masked keys, presence checks, a billed connection probe, lifetime ceiling, rate, and usage.                           |
-| Settings      | Theme, accent, motion, density, navigation, target GPA, and class colors.                                                               |
-| Privacy       | What stays in the browser, what the desktop app stores, and how to forget session memory.                                               |
+| Screen | What it shows |
+| --- | --- |
+| Overview | Current GPA, target GPA, today's work, missing work, upcoming assessments, open-work minutes, recent grade notes, and a daily briefing. |
+| Assignments | Priority queue, class filter, due dates, local time estimates, extra credit, makeup work, and a details drawer. |
+| Gradebook | Weighted categories, scores, hypothetical sliders, the score required for a target percent, and semester GPA projections. |
+| Calendar | Month grid of due dates. |
+| Study planner | Session-sized blocks that fit a local minute budget. |
+| Analytics | GPA scenarios and per-course percent. |
+| Tutor | Class threads, provider and model fields, practice, flashcards, and a usage pill. A connected ChatGPT account is a separate provider. |
+| Notices | Local reminders derived from the courses on screen. These are not push notifications. |
+| Schools | Source cards, file import, preview, validation, duplicate ids, and a locally noted import time. |
+| Providers | The seven routes, masked keys, presence checks, a billed connection probe, lifetime ceiling, rate, and usage. |
+| Settings | Theme, accent, motion, density, navigation, target GPA, and class colors. |
+| Privacy | What stays in the browser, what the desktop app stores, and how to forget session memory. |
 
 ## Keyboard
 
-| Shortcut             | Action                                                        |
-| -------------------- | ------------------------------------------------------------- |
-| Ctrl or Cmd K        | Open the command palette.                                     |
-| Ctrl or Cmd B        | Collapse or expand the navigation.                            |
-| `g` then a letter    | Jump to a screen. The letters are in the navigation tooltips. |
-| `?`                  | Show the shortcut list.                                       |
-| Escape               | Close a dialog or the palette.                                |
-| Arrow keys and Enter | Move through palette results.                                 |
+| Shortcut | Action |
+| --- | --- |
+| Ctrl or Cmd K | Open the command palette. |
+| Ctrl or Cmd B | Collapse or expand the navigation. |
+| `g` then a letter | Jump to a screen. The letters are in the navigation tooltips. |
+| `?` | Show the shortcut list. |
+| Escape | Close a dialog or the palette. |
+| Arrow keys and Enter | Move through palette results. |
 
 The skip link moves focus to the page heading.
 
