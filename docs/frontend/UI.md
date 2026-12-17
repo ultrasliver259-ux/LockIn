@@ -21,7 +21,7 @@ Appearance, class colors, estimates, and the desk choice live in `localStorage` 
 | Calendar | Month grid of due dates. |
 | Study planner | Session-sized blocks that fit a local minute budget. |
 | Analytics | GPA scenarios and per-course percent. |
-| Tutor | Class threads, provider and model fields, practice, flashcards, and a usage pill. A connected ChatGPT account is a separate provider. |
+| Tutor | Class threads, provider and model fields, practice, flashcards, and a usage pill. A connected ChatGPT account is a separate provider. The conversation shows the student's words and a collapsed context section. The exact payload stays in the preview before consent. |
 | Notices | Local reminders derived from the courses on screen. These are not push notifications. |
 | Schools | Source cards, file import, preview, validation, duplicate ids, and a locally noted import time. |
 | Providers | The seven routes, masked keys, presence checks, a billed connection probe, lifetime ceiling, rate, and usage. |

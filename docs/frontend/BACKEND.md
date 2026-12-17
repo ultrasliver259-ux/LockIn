@@ -29,7 +29,7 @@ An empty course list, or a course with no assignments, is rejected before save. 
 
 ## Rules the UI already enforces locally
 
-- Tutor text is built with `tutorMessage` and capped at 8000 UTF-8 bytes. The screen shows that exact text after consent. Attachments are included only when the person checks them.
+- Tutor text is built with `tutorMessage` and capped at 8000 UTF-8 bytes. The preview shows that exact text before consent. The conversation shows the student's note and a collapsed context section. Attachments are included only when the person checks them.
 - Assessment status defaults to "I'm not sure". Only "Not an active test or quiz", plus a consent checkbox, can send. The request's `active_assessment` comes from that control.
 - Custom endpoints must be full HTTPS URLs without a user name, password, query, or fragment. Ollama uses its built-in loopback URL and may use a zero rate. Every other rate must be greater than zero and at most 1_000_000 microdollars per token.
 - A connection probe is one `ask` with the text `Reply with the single word ready.` It spends budget. The button stays disabled in the browser.

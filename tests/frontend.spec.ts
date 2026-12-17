@@ -330,7 +330,12 @@ test("tutor blocks uncertain requests and keeps flashcards local", async ({
 });
 
 type DesktopMode =
-  "account-stream" | "account-limit" | "account-incomplete" | "api";
+  | "account-stream"
+  | "account-limit"
+  | "account-incomplete"
+  | "account-invalid"
+  | "account-invalid-partial"
+  | "api";
 
 async function bootDesktopTutor(page: Page, mode: DesktopMode) {
   await page.addInitScript((mode: DesktopMode) => {
@@ -406,6 +411,11 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
             if (mode === "account-incomplete") {
               deliver("Partial reply");
               throw "PROVIDER_STREAM_INCOMPLETE";
+            }
+            if (mode === "account-invalid") throw "INVALID_PROVIDER_STREAM";
+            if (mode === "account-invalid-partial") {
+              deliver("Kept words");
+              throw "INVALID_PROVIDER_STREAM";
             }
             deliver("Alpha ");
             await new Promise<void>((resolve) => {
@@ -492,6 +502,9 @@ test("ChatGPT account streams discovered models without an API key", async ({
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log).toContainText("Alpha");
   await expect(log).not.toContainText("beta");
+  await expect(log).toContainText("Receiving reply");
+  await expect(log).toContainText("Explain slope with a hint.");
+  await expect(log).not.toContainText("LOCKIN_");
   await page.evaluate(() =>
     (
       window as unknown as { releaseChatGptDelta: () => void }
@@ -499,6 +512,9 @@ test("ChatGPT account streams discovered models without an API key", async ({
   );
   await expect(log).toContainText("Alpha beta.");
   await expect(log).not.toContainText("Unfinished reply");
+  await expect(log).not.toContainText("Receiving reply");
+  await expect(log).not.toContainText("LOCKIN_");
+  await expect(log.getByText("Included context")).toBeVisible();
   const calls = await recordedCalls(page);
   const ask = calls.filter((call) => call.command === "chatgpt_ask");
   expect(ask).toHaveLength(1);
@@ -579,6 +595,56 @@ test("an incomplete ChatGPT stream stays unfinished", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText(
     "ended before the reply was finished",
   );
+  await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
+    "chatgpt-account",
+  );
+  const calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).not.toContain("ask");
+});
+
+test("an invalid account stream is not treated as a used-up allowance", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-invalid");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await expect(log).toContainText("Explain slope with a hint.");
+  await expect(log).not.toContainText("LOCKIN_");
+  await expect(log).not.toContainText("Unfinished reply");
+  await expect(log).not.toContainText("Receiving reply");
+  await expect(page.getByRole("alert")).toContainText("no complete reply");
+  await expect(page.getByRole("alert")).toContainText("paid API");
+  await expect(page.getByRole("alert")).not.toContainText(
+    "allowance is used up",
+  );
+  await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
+    "chatgpt-account",
+  );
+  const calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).toContain("chatgpt_ask");
+  expect(calls.map((call) => call.command)).not.toContain("ask");
+});
+
+test("an invalid account stream keeps the partial reply unfinished", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-invalid-partial");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await log.getByText("Included context").click();
+  await expect(log).toContainText("Assignment: Graphing lines");
+  await expect(log).toContainText("Kept words");
+  await expect(log).toContainText("Unfinished reply");
+  await expect(log).not.toContainText("LOCKIN_");
+  await expect(page.getByRole("alert")).toContainText("paid API");
   await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
     "chatgpt-account",
   );
