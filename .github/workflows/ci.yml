@@ -10,8 +10,8 @@ jobs:
     # Avoid runner image upgrades changing browser system dependencies.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
@@ -21,8 +21,9 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: rustfmt, clippy
       - working-directory: src-tauri
         run: |
@@ -36,12 +37,13 @@ jobs:
         runner: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: clippy
       - run: npm ci
       - run: npm test
@@ -51,11 +53,37 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked --release --features tauri/custom-protocol
+      - name: Record smoke build checksum and provenance
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        working-directory: src-tauri/target/release
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $hash = (Get-FileHash lockin.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  lockin.exe" | Out-File -Encoding ascii lockin.exe.sha256
+          @(
+            "file=lockin.exe"
+            "sha256=$hash"
+            "built_commit=$(git rev-parse HEAD)"
+            "pr_head=$env:PR_HEAD"
+            "pr_base=$env:PR_BASE"
+            "run=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/attempts/$env:GITHUB_RUN_ATTEMPT"
+            "runner=$env:ImageOS $env:ImageVersion $env:RUNNER_ARCH"
+            "rustc=$(rustc -V)"
+            "signed=no"
+          ) | Out-File -Encoding ascii provenance.txt
+          Get-Content provenance.txt
+          Add-Content -Encoding utf8 -Path $env:GITHUB_STEP_SUMMARY -Value "lockin-smoke-$env:RUNNER_ARCH lockin.exe SHA-256: $hash (unsigned)"
       - name: Upload Windows desktop smoke build
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lockin-smoke-${{ runner.arch }}
-          path: src-tauri/target/release/lockin.exe
+          path: |
+            src-tauri/target/release/lockin.exe
+            src-tauri/target/release/lockin.exe.sha256
+            src-tauri/target/release/provenance.txt
           if-no-files-found: error
           retention-days: 7
