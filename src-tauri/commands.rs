@@ -14,6 +14,7 @@
     "import_metadata",
     "replace_source",
     "chatgpt_connect",
+    "chatgpt_cancel_connect",
     "chatgpt_status",
     "chatgpt_disconnect",
     "chatgpt_models",

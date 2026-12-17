@@ -51,3 +51,11 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked --release --features tauri/custom-protocol
+      - name: Upload Windows desktop smoke build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-smoke-${{ runner.arch }}
+          path: src-tauri/target/release/lockin.exe
+          if-no-files-found: error
+          retention-days: 7
