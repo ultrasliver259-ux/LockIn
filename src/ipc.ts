@@ -1,5 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { importExport, type ExportParser, type Course } from "@lockin/core";
+import {
+  importPayload,
+  validateSource,
+  type ImportMetadata,
+  type ImportSnapshot,
+  importExport,
+  type ExportParser,
+  type Course,
+} from "@lockin/core";
 export type Route =
   | {
       provider:
@@ -31,7 +39,41 @@ export const desktop = {
     file: File,
     parser: ExportParser,
     signal: AbortSignal,
-  ): Promise<number> => importExport(file, parser, signal, desktop.save),
+    options?: { replaceAllForSource: string },
+  ): Promise<number> =>
+    importExport(file, parser, signal, async (courses) => {
+      if (options) {
+        if (options.replaceAllForSource !== parser.source)
+          throw Error("INVALID_SOURCE");
+        return desktop.replaceSource(parser.source, courses, undefined, signal);
+      }
+      return desktop.save(courses);
+    }),
+  saveImport: async (
+    report: ImportSnapshot,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    signal?.throwIfAborted();
+    const payload = importPayload(report);
+    signal?.throwIfAborted();
+    return invoke<void>("save_import", payload);
+  },
+  importMetadata: (source: string) =>
+    invoke<ImportMetadata>("import_metadata", { source }),
+  replaceSource: async (
+    source: string,
+    courses: readonly Course[],
+    report?: ImportSnapshot,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    signal?.throwIfAborted();
+    if (report && (report.source !== source || report.courses !== courses))
+      throw Error("INVALID_SOURCE");
+    if (!report) validateSource(source, courses);
+    const payload = report ? importPayload(report) : { courses };
+    signal?.throwIfAborted();
+    return invoke<void>("replace_source", { source, ...payload });
+  },
   deleteCourse: (id: string) => invoke<boolean>("delete_course", { id }),
   hasKey: (route: Route) => invoke<boolean>("has_key", { route }),
   settings: (route: Route, model: string) =>

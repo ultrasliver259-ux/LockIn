@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use lockin::imports::{Attendance, Metadata, Provenance};
 use lockin::{
     tutor::{self, Request, Route},
     Course, Pending, Result, Settings, Store, Usage,
@@ -53,6 +54,29 @@ async fn pending(db: State<'_, Store>) -> Result<Vec<Pending>> {
 async fn release_unbilled(db: State<'_, Store>, id: i64) -> Result<bool> {
     db.release_unbilled(id)
 }
+#[tauri::command]
+async fn save_import(
+    db: State<'_, Store>,
+    courses: Vec<Course>,
+    attendance: Vec<Attendance>,
+    provenance: Provenance,
+) -> Result<()> {
+    db.save_import(courses, attendance, provenance)
+}
+#[tauri::command]
+async fn import_metadata(db: State<'_, Store>, source: String) -> Result<Metadata> {
+    db.import_metadata(&source)
+}
+#[tauri::command]
+async fn replace_source(
+    db: State<'_, Store>,
+    source: String,
+    courses: Vec<Course>,
+    attendance: Option<Vec<Attendance>>,
+    provenance: Option<Provenance>,
+) -> Result<()> {
+    db.replace_source(&source, courses, attendance.unwrap_or_default(), provenance)
+}
 fn trusted_labels(window: &str, webview: &str) -> bool {
     window == "main" && webview == "main"
 }
@@ -78,7 +102,10 @@ fn main() {
                 settings,
                 save_settings,
                 pending,
-                release_unbilled
+                release_unbilled,
+                save_import,
+                import_metadata,
+                replace_source
             ];
             move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
                 let view = invoke.message.webview_ref();

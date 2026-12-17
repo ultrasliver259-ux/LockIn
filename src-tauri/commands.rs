@@ -10,4 +10,7 @@
     "save_settings",
     "pending",
     "release_unbilled",
+    "save_import",
+    "import_metadata",
+    "replace_source",
 ]

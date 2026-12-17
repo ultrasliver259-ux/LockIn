@@ -16,6 +16,9 @@
     "allow-settings",
     "allow-save-settings",
     "allow-pending",
-    "allow-release-unbilled"
+    "allow-release-unbilled",
+    "allow-save-import",
+    "allow-import-metadata",
+    "allow-replace-source"
   ]
 }
