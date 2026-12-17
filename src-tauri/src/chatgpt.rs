@@ -1,6 +1,6 @@
 //! OpenAI's documented open-source Sign in with ChatGPT flow.
 use crate::{
-    responses_stream::{Decoder, Event},
+    responses_stream::{error_code, Decoder, Event},
     tutor::{self, Mode},
     Result, Store,
 };
@@ -136,6 +136,29 @@ fn client() -> Result<Client> {
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|_| AUTH)
+}
+
+/// Streaming replies can run longer than any fixed deadline, so only a stalled
+/// connection or read ends them. `client()`'s total timeout covers the body too.
+fn stream_client() -> Result<Client> {
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|_| AUTH)
+}
+
+/// Read at most `limit` bytes of a body that is expected to be a small JSON error.
+async fn bounded_body(mut response: Response, limit: usize) -> Vec<u8> {
+    let mut body = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        if body.len() + chunk.len() > limit {
+            break;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    body
 }
 
 async fn value(mut response: Response) -> Result<Value> {
@@ -593,7 +616,7 @@ impl ChatGpt {
             request.active_assessment,
         )?;
         let mut session = self.locked().await?;
-        let client = client()?;
+        let client = stream_client()?;
         let access = Self::access(&mut session, &client).await?;
         let mut response = check(
             client
@@ -614,7 +637,13 @@ impl ChatGpt {
             .and_then(|v| v.to_str().ok())
             .is_some_and(|t| t.split(';').next() == Some("text/event-stream"))
         {
-            return Err("INVALID_PROVIDER_STREAM");
+            // A 2xx JSON body can still carry an account error such as an exhausted allowance.
+            let body = bounded_body(response, 65_536).await;
+            return Err(serde_json::from_slice::<Value>(&body)
+                .ok()
+                .as_ref()
+                .and_then(error_code)
+                .unwrap_or("INVALID_PROVIDER_STREAM"));
         }
         let mut decoder = Decoder::default();
         let mut output = false;
