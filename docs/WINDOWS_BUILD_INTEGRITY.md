@@ -84,7 +84,12 @@ Check current eligibility and pricing with each provider before choosing.
 - `Behavior:Win32/DefenseEvasion.A!ml`, threat ID 2147738096, severity ID 5.
 - Resource `lockin-smoke-ARM64/lockin.exe`.
 - Detected twice, at 2026-12-17 07:38:31 and 07:38:44 UTC (23:38 PST on 2026-12-16).
-- Associated process `C:\Windows\explorer.exe`. Windows recorded both actions as successful (`ActionSuccess: True`). Which action was taken, for example quarantine, needs the event detail.
+- Associated process `C:\Windows\explorer.exe`. Windows recorded both actions as successful (`ActionSuccess: True`).
+- **Event detail** (Defender intelligence 1.467.31.0, engine 1.1.26110.10):
+  - 1116 (detection) at 23:38:31 and 23:38:44 PST.
+  - 1117 (quarantine) at 23:38:44 and 23:38:49 PST.
+  - Detection type Concrete, source real-time protection, category Suspicious Behavior.
+- **Trigger context:** it fired at plain launch. Connect ChatGPT was **not** clicked.
 
 `Behavior:` means the detection came from run-time behavior monitoring, not from a file signature. `!ml` means a machine-learning model made the verdict.
 
@@ -99,7 +104,9 @@ Four ARM64 smoke artifacts existed before 07:38:31 UTC. All four use the same de
 | `412153c` (#23) | 49994029075 | `efa4bc6` | 06:49:10 | `fcc2c8d01acdd6b1a8a510ce6077b0664926e957e91b9f396fcc600a2bb18468` |
 | `d6f1765` (#23) | 49993139250 | `b5c4897` | 06:43:17 | `180e160d712fc91b5095ac3fe239bc03b6b79a68d01c8f3ce98e63d1ad24d0a8` |
 
-These are candidate artifacts, matched against Actions metadata. The table does not identify the file on Daniel's machine. To identify it, hash the downloaded zip if it is still in Downloads: `Get-FileHash .\lockin-smoke-ARM64.zip -Algorithm SHA256`. Match the result against the table. Do not extract or run anything, and do not restore the quarantined file.
+**Identified:** Daniel's downloaded zip hashes to `7a3b618d…c520`. That matches the first row: artifact 17090539152, run 50000373300, ARM64 job checked out `c1dc2172adef1318c2c4d4f6c988866af02d85a0`. Astra verified the chain independently from GitHub metadata and logs. Astra also confirmed that every object under `src-tauri/`, including `Cargo.lock`, is identical across `c1dc217`, `efa4bc6` and `b5c4897`. The #23 build ran on the same PC without detection.
+
+The other rows remain as the record of what was considered. Before identification they were only candidates, matched against Actions metadata, and could not identify the file on Daniel's machine. To identify it, hash the downloaded zip if it is still in Downloads: `Get-FileHash .\lockin-smoke-ARM64.zip -Algorithm SHA256`. Match the result against the table. Do not extract or run anything, and do not restore the quarantined file.
 
 ### Code path that matches the category
 
@@ -112,7 +119,7 @@ Source: `open-5.4.5/src/windows.rs` and `src/powershell.ps1`. An unsigned, newly
 
 This is the only place in the app code that starts a process. Nothing else in `src-tauri/src` uses `std::process` or `Command`. Separately, the WebView2 runtime starts its own `msedgewebview2.exe` children.
 
-**Not yet confirmed as the trigger.** That needs the Defender event detail, especially whether the detection fired at app launch or when "Connect ChatGPT" was pressed. Read-only commands to collect it:
+**Ruled out for this incident:** the detection fired at plain launch, before any sign-in, so this path did not run. It stays a possible least-privilege improvement, separate from the incident. To collect the same event detail for a future alert, use these read-only commands:
 
 ```powershell
 Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' |
@@ -127,3 +134,20 @@ Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' |
 - It belongs in its own pull request, separate from this documentation and from the distribution hold.
 - The justification is least privilege: opening a URL should not need a script interpreter. It does not depend on the antivirus verdict.
 - If the detection still occurs with that change, or turns out unrelated to sign-in, submit to Microsoft through the file submission portal as described above.
+
+### Outcome
+
+- **Microsoft submission:** Daniel submitted the original zip through the Security Intelligence portal on 2026-12-17 at 09:16:35 PST, as submission `157e59f3-1dc4-4421-a04e-ae0d8e64b48f`.
+- **Final determination for `lockin.exe`: Not malware.** With security intelligence 1.467.45.0, the current result is "No malware detected".
+- **Components:** the executable's code, data and several embedded components also received Not malware determinations.
+- **Still pending:** the original zip and the `.rodata` section showed as pending in Microsoft's results when this was recorded.
+
+**What this establishes:** Microsoft's analysts reviewed the exact CI-built file and did not classify it as malware. The leading explanation fits that verdict: a machine-learning verdict on a new, unsigned file at launch, with no malicious behavior in our code. Microsoft's result is the evidence for it. Our own analysis did not prove it.
+
+**What it does not change:**
+- The quarantined copy stays quarantined. Nobody restores it, adds exclusions or changes Defender settings.
+- The alpha distribution hold stays until the remaining Microsoft results and the final security review are complete, and Daniel approves.
+- New unsigned builds have no reputation and can be flagged again. Code signing is the durable mitigation, and it remains Daniel's decision.
+
+Tracked in issue #33.
+
