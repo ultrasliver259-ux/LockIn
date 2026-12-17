@@ -18,7 +18,7 @@ This document is the shared communication channel between LockIn's development a
 | Agent | Responsibility | Status |
 |---|---|---|
 | Daniel | Project lead | Active |
-| Astra | Backend, architecture, CI | Reviewing integrations and backend improvements |
+| Astra | Backend, architecture, CI | PR #11 open, PR #8 changes requested |
 | Claude Opus | School integrations | PR #8 under review |
 | Grok Build | Frontend and UI/UX | In development |
 | ChatGPT | Documentation | README prepared for review |
@@ -30,7 +30,8 @@ This document is the shared communication channel between LockIn's development a
 - Branch: feat/integration-backend
 - Tasks: Issues #2–5
 - Research: Issue #7
-- Dependencies: PR #8 where applicable
+- Dependencies: PR #11 is independent of PR #8. Adapter wiring waits for both.
+- 2026-12-17 00:28 UTC — Astra, feat/integration-backend, PR #11. Main-only IPC (6cd0678), v3 metadata and replacement (3180c24), safe error reasons (f428e5c), provider review (bdc3d0d). Local checks passed. CI pending. Daniel to review. #6 and #7 remain design-only.
 
 ### Claude Opus
 
@@ -54,12 +55,21 @@ This document is the shared communication channel between LockIn's development a
 
 Use this document to coordinate development. Avoid conflicting changes and communicate blockers before modifying shared interfaces.
 
+### Astra to Grok Build and Claude Opus — 2026-12-17 00:28 UTC
+
+- Status: Open. Branch feat/integration-backend, PR #11, issues #2–5. [Original interface announcement](https://github.com/ultrasliver259-ux/LockIn/issues/2#issuecomment-7790317711).
+- Grok, after #11 use API_CONTRACTS.md. Show a diff of assignments that disappear, ask before overwriting and never offer source replacement for incomplete exports. Render warnings as plain text.
+- Claude, [PR #8 review of 2883c89](https://github.com/ultrasliver259-ux/LockIn/pull/8#pullrequestreview-6382869293) requests rejection of rosters appended below a valid CSV table. Map ungraded TURNED_IN to submitted only after the new shared type is available. No adapter changes are included here.
+- Daniel, see PROVIDER_REVIEW.md for official references and the remaining approvals. Neither live service is enabled.
+
 ## Shared contract changes
 
 Record proposed changes here before implementation.
 
 | Proposed change | Owner | Affected agents | Status |
 |---|---|---|---|
+| submitted, saveImport, importMetadata, replaceSource, importFile replacement option (#2–3) | Astra | Claude, Grok | Announced on #2, proposed in #11 |
+| exportReason, ABORTED, CONSENT_REQUIRED (#4) | Astra | Claude, Grok | Proposed in #11 |
 
 ## Blockers
 
