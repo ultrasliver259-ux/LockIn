@@ -421,6 +421,17 @@ test("a later CSV table is checked: rosters and new schemas save nothing", async
       base + "Course,Assignment,Score,2026\nMath,Exam,9,10\n",
       "AMBIGUOUS_RECORDS",
     ],
+    // The same cases after a first table with a trailing empty field.
+    [
+      "Course,Assignment,Score,Possible,\nMath,Quiz,8,10,\n" +
+        "Student,Assignment,Score,Possible,2026\nSynthetic A,Quiz,9,10,1\n",
+      "MULTIPLE_STUDENTS",
+    ],
+    [
+      "Course,Assignment,Score,Possible,\nMath,Quiz,8,10,\n" +
+        "Course,Assignment,,Score,Possible\nMath,Exam,90,10,100\n",
+      "AMBIGUOUS_RECORDS",
+    ],
     // Rows wider than the header cannot be mapped.
     [base + "Math,Exam,90,10,100\n", "AMBIGUOUS_RECORDS"],
   ];
