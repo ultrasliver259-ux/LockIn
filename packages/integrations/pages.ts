@@ -49,6 +49,15 @@ export function isJupiterGradesPage(text: string): boolean {
   );
 }
 
+/** Jupiter's number for the class on a saved Grades page (the class1
+ * form field). It stays the same when the class is renamed. */
+export function jupiterClassId(text: string): string | null {
+  if (!isJupiterGradesPage(text)) return null;
+  const head = text.slice(0, 2 * 1024 * 1024);
+  const m = /<input\b[^>]*\bname="class1"[^>]*\bvalue="(\d{1,12})"/i.exec(head);
+  return m && m[1] !== "0" ? m[1] : null;
+}
+
 /** The class name on a saved Jupiter Grades page. It sits in the class
  * header box, not in a heading. The student's name is in other boxes
  * (top tab, print-only cell) and is never read. */

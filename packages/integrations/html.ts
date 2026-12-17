@@ -11,6 +11,9 @@ export type Block =
       /** Parallel to rows: each cell's colspan where the cell starts, and 0
        * for a column covered by the cell before it. A blank cell is 1. */
       spans: number[][];
+      /** Parallel to rows: the number in a Jupiter Ed goassign(N) handler on
+       * the row or its row group, or null. Nothing else from attributes. */
+      refs: (string | null)[];
     };
 
 export interface HtmlDoc {
@@ -78,6 +81,8 @@ export function readHtml(src: string): HtmlDoc {
     caption: string;
     rows: string[][];
     spans: number[][];
+    refs: (string | null)[];
+    group: string | null;
     cell: string | null;
     span: number;
     inCaption: boolean;
@@ -90,9 +95,10 @@ export function readHtml(src: string): HtmlDoc {
     else if (top()?.inCaption) top().caption += text;
     else if (top() && top().cell !== null) top().cell += text;
   };
-  const newRow = (t: T) => {
+  const newRow = (t: T, ref: string | null = null) => {
     t.rows.push([]);
     t.spans.push([]);
+    t.refs.push(ref ?? t.group);
   };
   const closeCell = (t: T) => {
     if (t.cell === null) return;
@@ -132,6 +138,8 @@ export function readHtml(src: string): HtmlDoc {
           caption: "",
           rows: [],
           spans: [],
+          refs: [],
+          group: null,
           cell: null,
           span: 1,
           inCaption: false,
@@ -146,15 +154,19 @@ export function readHtml(src: string): HtmlDoc {
             caption: clean(t.caption),
             rows: t.rows.filter((_, i) => keep[i]),
             spans: t.spans.filter((_, i) => keep[i]),
+            refs: t.refs.filter((_, i) => keep[i]),
           });
         }
       }
     } else if (top()) {
       const t = top();
       if (tag === "caption") t.inCaption = !closing;
-      else if (tag === "tr") {
+      else if (tag === "tbody" || tag === "thead" || tag === "tfoot") {
         closeCell(t);
-        if (!closing) newRow(t);
+        t.group = closing ? null : rowRef(attrs);
+      } else if (tag === "tr") {
+        closeCell(t);
+        if (!closing) newRow(t, rowRef(attrs));
       } else if (tag === "td" || tag === "th") {
         closeCell(t);
         if (!closing) {
@@ -174,6 +186,13 @@ export function readHtml(src: string): HtmlDoc {
     if (text) blocks.push({ type: "heading", level: heading.level, text });
     heading = null;
   }
+}
+
+/** Jupiter Ed assignment rows open with goassign(N). Only the number is
+ * kept. */
+function rowRef(attrs: string) {
+  const m = /\bgoassign\(\s*(\d{1,12})\s*[,)]/.exec(attrs);
+  return m ? m[1] : null;
 }
 
 function colspan(attrs: string) {

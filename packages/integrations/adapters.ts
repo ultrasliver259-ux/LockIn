@@ -9,6 +9,7 @@ import { readHtml } from "./html.ts";
 import {
   identifyPage,
   isJupiterGradesPage,
+  jupiterClassId,
   jupiterCourseTitle,
 } from "./pages.ts";
 import { ExportError, type ImportReport, type ParseOptions } from "./report.ts";
@@ -36,8 +37,10 @@ function portalAdapter(source: string, platform: string): SchoolAdapter {
     if (!looksLikeHtml(text)) return analyzeCsv(text, source, opts);
     try {
       const jupiterGrades = source === "jupitered" && isJupiterGradesPage(text);
+      const classId = jupiterGrades ? jupiterClassId(text) : null;
       return await analyzeHtml(text, source, opts, {
         courseTitle: jupiterGrades ? jupiterCourseTitle(text) : null,
+        courseId: classId && `jc${classId}`,
         jupiterGrades,
       });
     } catch (e) {
