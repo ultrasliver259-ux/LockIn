@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LockIn demo — a fictional desk</title>
+    <meta
+      name="description"
+      content="An interactive demo of LockIn's weighted grading, grade recovery, GPA scenarios and study planner, using fictional courses. Nothing is saved or sent."
+    />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="assets/site.js" defer></script>
+    <script src="assets/demo.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="index.html"
+          ><strong>LockIn</strong><em>early alpha</em></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="index.html">Overview</a>
+          <a href="demo.html" aria-current="page">Demo</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="portal.html">Report a bug</a>
+          <a href="https://github.com/ultrasliver259-ux/LockIn">GitHub</a>
+        </nav>
+        <div class="header-tools">
+          <button class="button" type="button" data-theme-button>
+            Theme: system
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" style="padding-top: 26px">
+        <div class="section-head">
+          <span class="pill"
+            ><span class="dot" data-tone="info"></span>Fictional desk</span
+          >
+          <h1>A desk you can poke at</h1>
+          <p class="lede">
+            Three invented courses, one score box for every open assignment, and
+            the priority queue and study plan that follow from them. This page
+            is a simplified illustration of the documented rules, not the
+            desktop app.
+          </p>
+        </div>
+        <div class="banner">
+          <strong>Nothing here is real.</strong> The courses, names and scores
+          are invented, nothing is saved, and nothing leaves your browser. No
+          part of this page talks to a school service or an AI provider.
+        </div>
+      </section>
+
+      <section class="section" style="padding-top: 0">
+        <div class="demo-grid">
+          <div class="demo-col" id="courses">
+            <noscript>
+              <div class="alert">
+                The demo needs JavaScript. It runs entirely in this page; no
+                data is collected.
+              </div>
+            </noscript>
+          </div>
+
+          <div class="demo-col">
+            <section class="stats" id="gpa" aria-live="polite"></section>
+
+            <section class="panel">
+              <div class="course-head">
+                <h3>Priority queue</h3>
+                <span class="pill" id="queue-count">0 open</span>
+              </div>
+              <p class="small muted" style="margin: 6px 0 12px">
+                Ranked by estimated grade impact, a missing-work penalty and due
+                date. Scoring an item removes it from the queue.
+              </p>
+              <ol class="queue-list" id="queue"></ol>
+            </section>
+
+            <section class="panel">
+              <div class="course-head">
+                <h3>Study plan</h3>
+                <span class="pill" id="plan-total">0 min</span>
+              </div>
+              <p class="small muted" style="margin: 6px 0 10px">
+                Blocks come from the queue and the local time estimate for each
+                item.
+              </p>
+              <div class="choice" style="margin-bottom: 12px">
+                <span class="kicker" style="margin-right: 4px">Session</span>
+                <button
+                  class="button"
+                  type="button"
+                  data-session="25"
+                  aria-pressed="true"
+                >
+                  25 min
+                </button>
+                <button class="button" type="button" data-session="45">
+                  45 min
+                </button>
+                <button class="button" type="button" data-session="90">
+                  90 min
+                </button>
+              </div>
+              <div class="field" style="margin-bottom: 12px">
+                <label for="budget">Budget today, in minutes</label>
+                <input
+                  id="budget"
+                  type="number"
+                  min="0"
+                  max="600"
+                  step="15"
+                  value="120"
+                />
+              </div>
+              <ul class="blocks" id="blocks"></ul>
+            </section>
+
+            <section class="panel">
+              <h3>How the numbers work</h3>
+              <ul class="checklist small" style="margin-top: 10px">
+                <li>
+                  <span>Missing work counts as zero until it is scored.</span>
+                </li>
+                <li>
+                  <span
+                    >Pending work stays out of the grade until you give it a
+                    hypothetical score.</span
+                  >
+                </li>
+                <li>
+                  <span
+                    >Each category is weighted; the course percent is the
+                    weighted average of the categories that have graded
+                    work.</span
+                  >
+                </li>
+                <li>
+                  <span
+                    >GPA is credit-weighted on the 60, 70, 80 and 90
+                    thresholds.</span
+                  >
+                </li>
+              </ul>
+              <p class="small muted" style="margin-top: 12px">
+                The desktop app runs the same rules in
+                <code>@lockin/core</code>, then adds consent, provider keys, the
+                local SQLite database and the import flow.
+              </p>
+            </section>
+          </div>
+        </div>
+
+        <div class="cta-row" style="margin-top: 18px">
+          <button class="button" type="button" data-reset>
+            Reset the demo
+          </button>
+          <a class="button" href="alpha.html">What alpha means</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <p>
+          <strong>LockIn</strong> is an early-alpha, MIT-licensed project. It is
+          not production-ready, and no build artifact should be distributed.
+        </p>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="https://github.com/ultrasliver259-ux/LockIn">Repository</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="demo.html">Demo</a>
+          <a href="portal.html">Bugs and features</a>
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+            >Security policy</a
+          >
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/ROADMAP.md"
+            >Roadmap</a
+          >
+        </nav>
+        <p class="small">
+          LockIn does not collect school records, credentials or analytics on
+          this site. The demo runs entirely in your browser.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

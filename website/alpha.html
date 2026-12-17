@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LockIn — alpha status</title>
+    <meta
+      name="description"
+      content="What LockIn's alpha does today, what is still a preview, known limitations, the open security investigation, and how to run it from source. No installer is available."
+    />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="assets/site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="index.html"
+          ><strong>LockIn</strong><em>early alpha</em></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="index.html">Overview</a>
+          <a href="demo.html">Demo</a>
+          <a href="alpha.html" aria-current="page">Alpha status</a>
+          <a href="portal.html">Report a bug</a>
+          <a href="https://github.com/ultrasliver259-ux/LockIn">GitHub</a>
+        </nav>
+        <div class="header-tools">
+          <button class="button" type="button" data-theme-button>
+            Theme: system
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" style="padding-top: 26px">
+        <div class="section-head">
+          <span class="pill"
+            ><span class="dot" data-tone="attention"></span>Not
+            production-ready</span
+          >
+          <h1>Alpha status</h1>
+          <p class="lede">
+            LockIn's desktop foundation is merged and the interface is still
+            being built. This page lists what actually works, what is a preview,
+            what is known to be missing, and what the open security
+            investigation means for anyone trying it.
+          </p>
+        </div>
+        <div class="alert">
+          <strong>Do not distribute build artifacts.</strong> Windows
+          executables from CI are unsigned, unpackaged and built only to prove
+          the build compiles. An automated antivirus detection was reported and
+          is still under investigation.
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Where it stands</p>
+          <h2>Three things are true at once</h2>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <h3>The foundation works</h3>
+            <p>
+              The academic engine, local SQLite storage, import validation,
+              provider routing and budget accounting have automated tests and
+              pass in CI.
+            </p>
+          </article>
+          <article class="card">
+            <h3>The interface is in progress</h3>
+            <p>
+              Screens exist for the overview, assignments, gradebook, calendar,
+              planner, analytics, tutor, schools, providers, settings and
+              privacy. Course editing and the school import flow are not
+              finished.
+            </p>
+          </article>
+          <article class="card">
+            <h3>The security work is open</h3>
+            <p>
+              An antivirus false-positive report on the Windows build is
+              unresolved. Nothing should be described as safe to distribute
+              until that investigation closes.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Works today</p>
+          <h2>What you can rely on</h2>
+        </div>
+        <div class="panel">
+          <ul class="checklist">
+            <li>
+              <span
+                ><strong>Study queue.</strong> Pending and missing work ranked
+                by grade impact, missing status and due date.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Weighted grades and recovery.</strong> Categories,
+                missing and pending work, extra credit, and the score one
+                assignment needs for a target percent.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>GPA scenarios.</strong> A credit-weighted 0–4 GPA on
+                the 60/70/80/90 thresholds, plus zero and full-credit scenarios
+                for open work.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Local course storage.</strong> Validated course
+                snapshots, atomic saves and deletion in SQLite.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Normalized JSON import.</strong> A file you choose is
+                validated, previewed and saved; incomplete imports are
+                refused.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Provider routing and budget accounting.</strong> Seven
+                routes, keys in the OS credential store, a lifetime ceiling and
+                usage estimates.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Automated checks.</strong> TypeScript, unit tests,
+                Playwright, Rust tests and Clippy on Linux, plus Windows x64 and
+                ARM64 build jobs.</span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Preview only</p>
+          <h2>What is a demonstration, not a guarantee</h2>
+          <p class="lede">
+            These parts are visible in the interface but have not been verified
+            the way the foundation has. Treat them as a preview.
+          </p>
+        </div>
+        <div class="panel">
+          <ul class="checklist">
+            <li data-tone="warning">
+              <span
+                ><strong>The sample desk.</strong> Every name, score and date on
+                it is fictional. It is not written to the database.</span
+              >
+            </li>
+            <li data-tone="warning">
+              <span
+                ><strong>Live AI replies.</strong> Provider routes exist, but
+                live behavior, credential persistence and billing accuracy still
+                need checking on real accounts.</span
+              >
+            </li>
+            <li data-tone="warning">
+              <span
+                ><strong>School parsers.</strong> Offline parsers for saved
+                Jupiter Ed and Infinite Campus pages are in the integrations
+                package; the import screen does not call them yet. No live
+                school connection exists.</span
+              >
+            </li>
+            <li data-tone="warning">
+              <span
+                ><strong>Connection testing.</strong> The button sends one short
+                request and spends the lifetime budget. There is no free
+                connectivity check.</span
+              >
+            </li>
+            <li data-tone="warning">
+              <span
+                ><strong>Time estimates and reminders.</strong> Minute estimates
+                are local guesses, and notices are reminders inside the app, not
+                notifications.</span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Known limitations</p>
+          <h2>What LockIn does not do yet</h2>
+        </div>
+        <div class="panel table-scroll">
+          <table>
+            <caption class="sr">
+              Known limitations in the alpha
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Area</th>
+                <th scope="col">Limitation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Grading rules</th>
+                <td class="muted">
+                  Default thresholds only. No AP/IB honors adjustment, no
+                  school-specific scales, and recovery models one score at a
+                  time.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Database encryption</th>
+                <td class="muted">
+                  The SQLite file and its backups are not encrypted by LockIn.
+                  They depend on your OS account for protection.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Budgets</th>
+                <td class="muted">
+                  Local budget estimates cannot guarantee actual provider
+                  billing. Set provider-side limits as well.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Packaging</th>
+                <td class="muted">
+                  Installer generation is disabled. CI compiles executables to
+                  check the build only; they are unsigned.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Platforms</th>
+                <td class="muted">
+                  Windows x64 and ARM64 build in CI; Linux runs the browser demo
+                  and backend tests. macOS is not validated.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Accessibility</th>
+                <td class="muted">
+                  Keyboard navigation, contrast and reduced motion are covered
+                  by tests. A full review before release has not happened.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="security">
+        <div class="section-head">
+          <p class="kicker">Security investigation</p>
+          <h2>What is open, and what is not claimed</h2>
+        </div>
+        <div class="panel">
+          <dl class="fact-rows">
+            <div class="fact-row">
+              <dt>Antivirus detection</dt>
+              <dd>
+                A detection on the unsigned Windows build was reported. Whether
+                it is a false positive is <strong>not established</strong>. The
+                investigation needs the detection name, which has not been
+                collected yet. No exclusions, no disabling of antivirus and no
+                bypassing of warnings is recommended or supported.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>Bundled SQLite advisory</dt>
+              <dd>
+                The bundled SQLite advisory RUSTSEC-2026-0459 was addressed by
+                upgrading rusqlite to 0.41 (libsqlite3-sys 0.39.1). Automated
+                dependency auditing is not yet part of CI.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>Build provenance</dt>
+              <dd>
+                CI builds the pull-request merge commit with locked
+                dependencies. Published artifacts are not signed and carry no
+                attestation.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>Reporting a vulnerability</dt>
+              <dd>
+                Use the private process in
+                <a
+                  href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+                  >SECURITY.md</a
+                >
+                with a minimal synthetic reproduction. Do not post sensitive
+                details in a public issue.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" id="download">
+        <div class="section-head">
+          <p class="kicker">No downloads</p>
+          <h2>There is no installer, and that is deliberate</h2>
+          <p class="lede">
+            Installer generation is disabled in the Tauri configuration, and the
+            CI executables exist to prove the build compiles. Please do not
+            redistribute them.
+          </p>
+        </div>
+        <div class="panel">
+          <p class="muted">
+            If you want to evaluate LockIn, build it from source on your own
+            machine. That keeps you on the code you can read, and it keeps
+            unsigned binaries off other people's computers.
+          </p>
+          <pre
+            class="preview"
+            style="margin-top: 14px"
+          ><code># Node 24 and stable Rust are required, plus the Tauri prerequisites
+# for your operating system.
+git clone https://github.com/ultrasliver259-ux/LockIn.git
+cd LockIn
+npm ci
+
+# Browser demo of the same screens
+npm run dev
+
+# Native desktop application
+npm run tauri dev</code></pre>
+          <p class="small muted" style="margin-top: 12px">
+            The browser demo cannot save courses, store provider keys or send
+            tutoring requests. Those belong to the desktop app.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Platforms</p>
+          <h2>What CI actually checks</h2>
+        </div>
+        <div class="panel table-scroll">
+          <table>
+            <caption class="sr">
+              Platform support in the alpha
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Coverage</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Windows x64</th>
+                <td class="muted">
+                  Native build and Rust tests in CI. Startup and installer
+                  behavior are not validated.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Windows ARM64</th>
+                <td class="muted">
+                  Native build and Rust tests in CI. Same limits as x64.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Linux</th>
+                <td class="muted">
+                  Browser demo, TypeScript checks and backend tests without
+                  desktop libraries.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">macOS</th>
+                <td class="muted">Not validated by the CI workflow.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="small muted" style="margin-top: 12px">
+            Passing CI demonstrates compilation and automated coverage. It is
+            not a guarantee of desktop startup or hardware compatibility.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">For testers</p>
+          <h2>Before you put real data in it</h2>
+        </div>
+        <div class="panel">
+          <ul class="checklist">
+            <li>
+              <span
+                ><strong>Use synthetic courses first.</strong> The sample desk
+                is there for exactly this.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Treat the database as sensitive.</strong> It is
+                unencrypted, and so are its backups.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Set provider-side limits.</strong> LockIn's budget is
+                an estimate, not an enforced provider quota.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Review the text before consent.</strong> Only approved
+                text is sent, and replies are rendered as untrusted plain
+                text.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Expect change.</strong> Contracts, storage and screens
+                can change between commits without a migration path.</span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="cta-band">
+          <h2>Found something?</h2>
+          <p>
+            A reproducible bug report or a concrete feature request is the most
+            useful thing you can give the project while it stabilizes.
+          </p>
+          <div class="cta-row">
+            <a class="button primary" href="portal.html">Open the portal</a>
+            <a class="button" href="demo.html">Try the demo</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <p>
+          <strong>LockIn</strong> is an early-alpha, MIT-licensed project. It is
+          not production-ready, and no build artifact should be distributed.
+        </p>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="https://github.com/ultrasliver259-ux/LockIn">Repository</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="demo.html">Demo</a>
+          <a href="portal.html">Bugs and features</a>
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+            >Security policy</a
+          >
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/ROADMAP.md"
+            >Roadmap</a
+          >
+        </nav>
+        <p class="small">
+          LockIn does not collect school records, credentials or analytics on
+          this site. The demo runs entirely in your browser.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

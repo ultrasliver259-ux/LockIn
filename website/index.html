@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LockIn — your academics, your data, your AI</title>
+    <meta
+      name="description"
+      content="LockIn is an open-source, local-first desktop app for assignments, weighted grades, grade recovery and optional AI tutoring. Early alpha: no installer yet."
+    />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="assets/site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="index.html"
+          ><strong>LockIn</strong><em>early alpha</em></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="index.html" aria-current="page">Overview</a>
+          <a href="demo.html">Demo</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="portal.html">Report a bug</a>
+          <a href="https://github.com/ultrasliver259-ux/LockIn">GitHub</a>
+        </nav>
+        <div class="header-tools">
+          <button class="button" type="button" data-theme-button>
+            Theme: system
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="banner" role="note" style="margin-top: 18px">
+        <strong>Alpha software.</strong> LockIn is in early development and an
+        active security investigation. There is no installer to download, and
+        build artifacts must not be distributed. Read the
+        <a href="alpha.html">alpha status page</a> before you run it.
+      </div>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="pill"
+            ><span class="dot" data-tone="info"></span>Alpha · early
+            development</span
+          >
+          <h1>Your academics. Your data. Your AI.</h1>
+          <p class="lede">
+            LockIn is an open-source, local-first desktop app for assignments,
+            weighted grades, grade recovery and optional AI tutoring. It runs on
+            your computer. There is no LockIn account, no LockIn cloud and no
+            school login.
+          </p>
+          <div class="cta-row">
+            <a class="button primary" href="demo.html"
+              >Try the fictional demo</a
+            >
+            <a class="button" href="alpha.html">Read the alpha status</a>
+          </div>
+          <p class="small muted">
+            Windows desktop builds are compiled by CI to check the build only.
+            Nothing is packaged for installation yet.
+          </p>
+        </div>
+        <figure class="hero-shot">
+          <img
+            src="../docs/frontend/screenshots/dashboard-light.png"
+            width="1440"
+            height="900"
+            alt="The LockIn overview screen showing a fictional sample desk with current GPA, missing work and a priority list."
+          />
+          <figcaption>
+            The overview screen with the built-in fictional sample desk.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="section" id="what">
+        <div class="section-head">
+          <p class="kicker">What it does</p>
+          <h2>One place for the work in front of you</h2>
+          <p class="lede">
+            LockIn is a study desk, not a grade portal. It works from course
+            data you already have and does the arithmetic a student would
+            otherwise do by hand.
+          </p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <h3>Study queue</h3>
+            <p>
+              Pending and missing work ranked by estimated grade impact, missing
+              status and deadline urgency, so the next thing to do is the first
+              thing on screen.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Weighted grades</h3>
+            <p>
+              Category weights, missing and pending work, and extra credit.
+              Missing work counts as zero until you enter a hypothetical; open
+              work stays out of the grade until then.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Grade recovery</h3>
+            <p>
+              See the score a single assignment needs to reach a target percent,
+              and what each possible score does to the course average.
+            </p>
+          </article>
+          <article class="card">
+            <h3>GPA scenarios</h3>
+            <p>
+              A credit-weighted 0–4 GPA on the 60, 70, 80 and 90 thresholds,
+              with scenarios for open work scoring zero and open work scoring
+              full credit.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Calendar and planner</h3>
+            <p>
+              A month grid of due dates, and a study plan that splits your open
+              work into session-sized blocks inside a minute budget you set.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Optional tutoring</h3>
+            <p>
+              Hints, explanations, original practice and feedback on your own
+              work through your own provider key, a local Ollama model or a
+              connected ChatGPT account. Active assessments stay blocked.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="local">
+        <div class="section-head">
+          <p class="kicker">Local by default</p>
+          <h2>Your records stay on your computer</h2>
+          <p class="lede">
+            LockIn has no server of its own. The desktop app stores what it
+            needs locally and talks only to an AI provider you choose, only when
+            you approve a request.
+          </p>
+        </div>
+        <div class="panel">
+          <dl class="fact-rows">
+            <div class="fact-row">
+              <dt>Local storage</dt>
+              <dd>
+                Courses and settings live in a SQLite file in the application's
+                own directory. The database and its backups are not encrypted by
+                LockIn, so protect them with your operating-system account.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>Provider keys</dt>
+              <dd>
+                Keys go to the operating system's credential store — Windows
+                Credential Manager, macOS Keychain or the Linux kernel keyring.
+                No command returns a stored key to the interface, and there is
+                no plaintext fallback.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>Network requests</dt>
+              <dd>
+                The Rust backend makes provider requests. School records are not
+                attached to prompts automatically; only text you review and
+                approve is sent. Redirects are disabled, and each custom
+                endpoint has its own credential.
+              </dd>
+            </div>
+            <div class="fact-row">
+              <dt>School data</dt>
+              <dd>
+                Imports are files you choose and are authorized to read. There
+                is no school login, no background synchronization, no bypassing
+                of access controls and no way to submit schoolwork from LockIn.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" id="status">
+        <div class="section-head">
+          <p class="kicker">Where the project is</p>
+          <h2>Foundation merged, interface in progress</h2>
+          <p class="lede">
+            These statuses describe the repository, not a product promise. The
+            <a href="alpha.html">alpha status page</a> has the detail behind
+            each one.
+          </p>
+        </div>
+        <div class="panel table-scroll">
+          <table>
+            <caption class="sr">
+              Feature status in the current repository
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                <th scope="col">Status</th>
+                <th scope="col">Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Study queue</th>
+                <td><span class="pill">Implemented</span></td>
+                <td class="muted">
+                  Ranks open work by grade impact, missing status and due date.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Weighted grades</th>
+                <td><span class="pill">Implemented</span></td>
+                <td class="muted">
+                  Categories, missing and pending work, extra credit.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Grade recovery and GPA</th>
+                <td><span class="pill">Implemented</span></td>
+                <td class="muted">
+                  One score at a time; default thresholds. No AP/IB or
+                  school-specific scales yet.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Local course storage</th>
+                <td><span class="pill">Implemented</span></td>
+                <td class="muted">
+                  Validated snapshots, atomic saves and deletion in SQLite.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">AI tutoring</th>
+                <td><span class="pill">Preview</span></td>
+                <td class="muted">
+                  Tutor screen and provider routes exist; live provider behavior
+                  is not verified.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">School imports</th>
+                <td><span class="pill">Preview</span></td>
+                <td class="muted">
+                  Normalized JSON import works. School-specific parsers are not
+                  connected to the screen.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Native Windows builds</th>
+                <td><span class="pill">Builds only</span></td>
+                <td class="muted">
+                  x64 and ARM64 executables are compiled by CI. Unsigned, no
+                  installer, not for distribution.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">School sync</th>
+                <td>
+                  <span class="pill" data-tone="attention"
+                    ><span class="dot" data-tone="attention"></span>Not
+                    available</span
+                  >
+                </td>
+                <td class="muted">
+                  No live connector, login or background sync ships today.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="screens">
+        <div class="section-head">
+          <p class="kicker">The interface</p>
+          <h2>Warm paper, plain numbers</h2>
+          <p class="lede">
+            Light and dark themes, a keyboard-first navigation and status shown
+            as a dot plus a word. Every screen below uses the fictional sample
+            desk.
+          </p>
+        </div>
+        <div class="shots">
+          <figure class="shot">
+            <img
+              src="../docs/frontend/screenshots/gradebook.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The gradebook screen: weighted categories, scores, hypothetical sliders and the score needed for a target percent."
+            />
+            <figcaption>
+              Gradebook: weighted categories and the score a missing assignment
+              needs for a target.
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <img
+              src="../docs/frontend/screenshots/planner.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The study planner screen: session length choices and a list of timed study blocks."
+            />
+            <figcaption>
+              Study planner: session-sized blocks inside a minute budget.
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <img
+              src="../docs/frontend/screenshots/tutor.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The tutor screen: provider and model fields, an assessment-status question, a request box and a flashcards panel."
+            />
+            <figcaption>
+              Tutor: the assessment question comes before the provider, and the
+              exact text is shown before consent.
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <img
+              src="../docs/frontend/screenshots/privacy.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The privacy screen explaining what stays in the browser, what the desktop app stores and how to clear session memory."
+            />
+            <figcaption>
+              Privacy: what stays in memory, what reaches SQLite, what reaches a
+              provider.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="try">
+        <div class="cta-band">
+          <p class="kicker" style="color: inherit; opacity: 0.75">
+            No install, no sign-up
+          </p>
+          <h2>Try the grading and planning rules in your browser</h2>
+          <p>
+            A fictional desk with three courses, a what-if score for every open
+            assignment, and a plan built from the same rules the desktop app
+            uses. Nothing you do there is saved or sent.
+          </p>
+          <div class="cta-row">
+            <a class="button primary" href="demo.html">Open the demo</a>
+            <a class="button" href="portal.html">Report a problem</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="next">
+        <div class="section-head">
+          <p class="kicker">Next</p>
+          <h2>What still has to happen before a release</h2>
+        </div>
+        <div class="panel">
+          <ul class="checklist">
+            <li>
+              <span
+                ><strong>Course editing and import screens.</strong> The demo
+                only reads saved courses; the full editor and the school import
+                flow are still being built.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>School-specific parsers.</strong> Authorized export
+                parsers and fixture tests for Google Classroom, Infinite Campus
+                and Jupiter Ed are planned, not shipped.</span
+              >
+            </li>
+            <li>
+              <span
+                ><strong>Live provider verification.</strong> Provider routes
+                exist; credential persistence, live replies and billing accuracy
+                still need checking on real accounts.</span
+              >
+            </li>
+            <li data-tone="warning">
+              <span
+                ><strong>Security and packaging.</strong> The Windows antivirus
+                investigation has to close, and installers need signing,
+                accessibility review and an upgrade path.</span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <p>
+          <strong>LockIn</strong> is an early-alpha, MIT-licensed project. It is
+          not production-ready, and no build artifact should be distributed.
+        </p>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="https://github.com/ultrasliver259-ux/LockIn">Repository</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="demo.html">Demo</a>
+          <a href="portal.html">Bugs and features</a>
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+            >Security policy</a
+          >
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/ROADMAP.md"
+            >Roadmap</a
+          >
+        </nav>
+        <p class="small">
+          LockIn does not collect school records, credentials or analytics on
+          this site. The demo runs entirely in your browser.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

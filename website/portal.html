@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LockIn — report a bug or request a feature</title>
+    <meta
+      name="description"
+      content="Write a LockIn bug report or feature request, review the exact text, then open it as a public GitHub issue. Nothing is sent from this page."
+    />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="assets/site.js" defer></script>
+    <script src="assets/portal.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="index.html"
+          ><strong>LockIn</strong><em>early alpha</em></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="index.html">Overview</a>
+          <a href="demo.html">Demo</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="portal.html" aria-current="page">Report a bug</a>
+          <a href="https://github.com/ultrasliver259-ux/LockIn">GitHub</a>
+        </nav>
+        <div class="header-tools">
+          <button class="button" type="button" data-theme-button>
+            Theme: system
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" style="padding-top: 26px">
+        <div class="section-head">
+          <span class="pill"
+            ><span class="dot" data-tone="info"></span>Public tracker</span
+          >
+          <h1>Report a bug or request a feature</h1>
+          <p class="lede">
+            Write the report here, read the exact text, then open it as a GitHub
+            issue where it is tracked in public. This page sends nothing on its
+            own, and it stores nothing after you close it.
+          </p>
+        </div>
+        <div class="banner">
+          <strong>Reports are public.</strong> Do not include API keys,
+          passwords, real student records, cookies, browser profiles or database
+          files. Security problems go through the
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+            >private security process</a
+          >, not the public tracker.
+        </div>
+      </section>
+
+      <section class="section" style="padding-top: 0">
+        <div class="form-grid">
+          <form class="panel" id="bug-form" novalidate>
+            <div class="course-head">
+              <h2 style="font-size: 24px">Bug report</h2>
+              <span class="pill"
+                ><span class="dot" data-tone="attention"></span>bug</span
+              >
+            </div>
+
+            <div class="field" style="margin-top: 14px">
+              <label for="bug-what">What happened</label>
+              <textarea
+                id="bug-what"
+                required
+                placeholder="The gradebook showed 51% where I expected 91% after I entered full credit."
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-expected">What you expected instead</label>
+              <textarea
+                id="bug-expected"
+                placeholder="The hypothetical score should be included in the course percent."
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-steps">Steps to reproduce</label>
+              <textarea
+                id="bug-steps"
+                placeholder="1. Use the sample desk&#10;2. Open Gradebook&#10;3. Move the slider for Graphing lines"
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-version">LockIn version or commit</label>
+              <input
+                id="bug-version"
+                type="text"
+                placeholder="Commit hash, or “main as of 17 December”"
+              />
+              <span class="hint"
+                >There is no released version number yet. A commit hash is the
+                most useful thing you can give.</span
+              >
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-os">Operating system</label>
+              <input
+                id="bug-os"
+                type="text"
+                placeholder="Windows 11 24H2, ARM64"
+              />
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-run">How you are running LockIn</label>
+              <select id="bug-run">
+                <option>From source with npm run tauri dev</option>
+                <option>From source with npm run dev (browser demo)</option>
+                <option>Windows CI smoke build</option>
+                <option>Other</option>
+              </select>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="bug-provider">AI provider involved</label>
+              <select id="bug-provider">
+                <option>None</option>
+                <option>OpenAI</option>
+                <option>Anthropic</option>
+                <option>Google Gemini</option>
+                <option>xAI</option>
+                <option>OpenRouter</option>
+                <option>Ollama (local)</option>
+                <option>Custom HTTPS endpoint</option>
+                <option>ChatGPT account</option>
+              </select>
+            </div>
+
+            <label class="check" style="margin-top: 14px">
+              <input id="bug-privacy" type="checkbox" />
+              <span
+                >This report contains no credentials, school records, cookies,
+                traces or database files.</span
+              >
+            </label>
+
+            <p class="alert" id="bug-warning" hidden style="margin-top: 12px">
+              Confirm the privacy check before opening the issue.
+            </p>
+
+            <div class="cta-row" style="margin-top: 14px">
+              <a
+                class="button primary"
+                id="bug-submit"
+                href="https://github.com/ultrasliver259-ux/LockIn/issues/new"
+                target="_blank"
+                rel="noopener"
+                aria-disabled="true"
+                >Open in GitHub</a
+              >
+              <button class="button" type="button" id="bug-copy">
+                Copy as Markdown
+              </button>
+              <span
+                class="small muted"
+                id="bug-status"
+                aria-live="polite"
+              ></span>
+            </div>
+
+            <div class="field" style="margin-top: 16px">
+              <span>Exactly what will be posted</span>
+              <pre class="preview" id="bug-preview"></pre>
+            </div>
+          </form>
+
+          <form class="panel" id="feature-form" novalidate>
+            <div class="course-head">
+              <h2 style="font-size: 24px">Feature request</h2>
+              <span class="pill"
+                ><span class="dot" data-tone="info"></span>enhancement</span
+              >
+            </div>
+
+            <div class="field" style="margin-top: 14px">
+              <label for="feature-problem"
+                >What problem are you trying to solve</label
+              >
+              <textarea
+                id="feature-problem"
+                required
+                placeholder="I take six courses and want to compare recovery plans side by side."
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="feature-solution"
+                >What you would like to happen</label
+              >
+              <textarea
+                id="feature-solution"
+                placeholder="A view that lists each course with the score needed for my target."
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="feature-who">Who this helps</label>
+              <input
+                id="feature-who"
+                type="text"
+                placeholder="Students recovering several grades at once"
+              />
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="feature-alternatives"
+                >Alternatives you have tried</label
+              >
+              <textarea
+                id="feature-alternatives"
+                placeholder="A spreadsheet, which I have to redo every week."
+              ></textarea>
+            </div>
+
+            <div class="field" style="margin-top: 12px">
+              <label for="feature-scope">Where it belongs</label>
+              <select id="feature-scope">
+                <option>Not sure</option>
+                <option>Desktop interface</option>
+                <option>Grading and planning rules</option>
+                <option>School import</option>
+                <option>AI tutoring</option>
+                <option>Accessibility</option>
+                <option>Documentation</option>
+              </select>
+            </div>
+
+            <label class="check" style="margin-top: 14px">
+              <input id="feature-privacy" type="checkbox" />
+              <span
+                >This request contains no credentials, school records or other
+                personal data.</span
+              >
+            </label>
+
+            <p
+              class="alert"
+              id="feature-warning"
+              hidden
+              style="margin-top: 12px"
+            >
+              Confirm the privacy check before opening the issue.
+            </p>
+
+            <div class="cta-row" style="margin-top: 14px">
+              <a
+                class="button primary"
+                id="feature-submit"
+                href="https://github.com/ultrasliver259-ux/LockIn/issues/new"
+                target="_blank"
+                rel="noopener"
+                aria-disabled="true"
+                >Open in GitHub</a
+              >
+              <button class="button" type="button" id="feature-copy">
+                Copy as Markdown
+              </button>
+              <span
+                class="small muted"
+                id="feature-status"
+                aria-live="polite"
+              ></span>
+            </div>
+
+            <div class="field" style="margin-top: 16px">
+              <span>Exactly what will be posted</span>
+              <pre class="preview" id="feature-preview"></pre>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="kicker">Before you send</p>
+          <h2>A report we can act on</h2>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <h3>Make it reproducible</h3>
+            <p>
+              Steps, the screen you were on, and the exact numbers you saw are
+              worth more than a paragraph of description. If the sample desk
+              shows it, say which screen.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Use synthetic data</h3>
+            <p>
+              Recreate the problem with invented courses. Never attach a real
+              export, a screenshot of a school portal or your own record.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Say how you run it</h3>
+            <p>
+              Source, browser demo and Windows CI build behave differently.
+              Include the commit and the operating system.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Never include secrets</h3>
+            <p>
+              No API keys, tokens, cookies or browser profiles. If a key was
+              exposed, revoke it with the provider first, then report privately.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="panel">
+          <h2 style="font-size: 22px">Security problems</h2>
+          <p class="muted" style="margin-top: 8px; max-width: 70ch">
+            Do not open a public issue for a vulnerability. Use the private
+            reporting process in
+            <a
+              href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+              >SECURITY.md</a
+            >
+            and include a minimal synthetic reproduction. The same page explains
+            how to treat the local database and backups as sensitive.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <p>
+          <strong>LockIn</strong> is an early-alpha, MIT-licensed project. It is
+          not production-ready, and no build artifact should be distributed.
+        </p>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="https://github.com/ultrasliver259-ux/LockIn">Repository</a>
+          <a href="alpha.html">Alpha status</a>
+          <a href="demo.html">Demo</a>
+          <a href="portal.html">Bugs and features</a>
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/SECURITY.md"
+            >Security policy</a
+          >
+          <a
+            href="https://github.com/ultrasliver259-ux/LockIn/blob/main/ROADMAP.md"
+            >Roadmap</a
+          >
+        </nav>
+        <p class="small">
+          LockIn does not collect school records, credentials or analytics on
+          this site. The demo runs entirely in your browser.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
