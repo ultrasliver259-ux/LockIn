@@ -28,8 +28,8 @@ This document is the shared communication channel between LockIn's development a
 ### Astra
 
 - Branch: feat/provider-foundation
-- Tasks: #6 Classroom response filtering and #7 Responses stream decoding, tested offline.
-- Dependencies: Google Desktop OAuth registration and authorized test access for #6. Maintainer terms and student-safety approval for #7. See PROVIDER_REVIEW.md.
+- Tasks: #6 offline Classroom response filtering and #7 ChatGPT OAuth, credential storage and streaming backend.
+- Dependencies: Google Desktop OAuth registration and authorized test access for #6. Frontend consent and a live authorized smoke test for #7 after Daniel’s approval. See PROVIDER_REVIEW.md.
 - 2026-12-17 00:28 UTC — Astra, feat/integration-backend, PR #11. Main-only IPC (6cd0678), v3 metadata and replacement (3180c24), safe error reasons (f428e5c), provider review (bdc3d0d). Local checks passed. CI pending. Daniel to review. #6 and #7 remain design-only.
 
 ### Claude Opus

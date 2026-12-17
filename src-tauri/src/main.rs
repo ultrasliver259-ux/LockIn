@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use lockin::chatgpt::{ChatGpt, Model as ChatGptModel, PlanRequest, Status as ChatGptStatus};
 use lockin::imports::{Attendance, Metadata, Provenance};
 use lockin::{
     tutor::{self, Request, Route},
@@ -77,6 +78,38 @@ async fn replace_source(
 ) -> Result<()> {
     db.replace_source(&source, courses, attendance.unwrap_or_default(), provenance)
 }
+#[tauri::command]
+async fn chatgpt_connect(
+    chatgpt: State<'_, ChatGpt>,
+    eligible_and_consented: bool,
+) -> Result<ChatGptStatus> {
+    chatgpt.connect(eligible_and_consented).await
+}
+#[tauri::command]
+async fn chatgpt_status(chatgpt: State<'_, ChatGpt>) -> Result<ChatGptStatus> {
+    chatgpt.status().await
+}
+#[tauri::command]
+async fn chatgpt_disconnect(chatgpt: State<'_, ChatGpt>) -> Result<bool> {
+    chatgpt.disconnect().await
+}
+#[tauri::command]
+async fn chatgpt_models(chatgpt: State<'_, ChatGpt>) -> Result<Vec<ChatGptModel>> {
+    chatgpt.models().await
+}
+#[tauri::command]
+async fn chatgpt_ask(
+    chatgpt: State<'_, ChatGpt>,
+    db: State<'_, Store>,
+    request: PlanRequest,
+    on_text: tauri::ipc::Channel<String>,
+) -> Result<()> {
+    chatgpt
+        .ask(db.inner(), request, |delta| {
+            on_text.send(delta).map_err(|_| "ABORTED")
+        })
+        .await
+}
 fn trusted_labels(window: &str, webview: &str) -> bool {
     window == "main" && webview == "main"
 }
@@ -85,6 +118,7 @@ fn main() {
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            app.manage(ChatGpt::new(dir.join("chatgpt-session.lock")));
             app.manage(Store::open(rusqlite::Connection::open(
                 dir.join("lockin.sqlite"),
             )?)?);
@@ -105,7 +139,12 @@ fn main() {
                 release_unbilled,
                 save_import,
                 import_metadata,
-                replace_source
+                replace_source,
+                chatgpt_connect,
+                chatgpt_status,
+                chatgpt_disconnect,
+                chatgpt_models,
+                chatgpt_ask
             ];
             move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
                 let view = invoke.message.webview_ref();

@@ -1,6 +1,6 @@
 # Provider approval record
 
-Reviewed official documentation on 2026-12-16. Design only. Neither integration is enabled. This records engineering requirements for Daniel and the authorized maintainer. It does not accept terms on their behalf.
+Reviewed official documentation on 2026-12-16. Daniel approved implementation of the ChatGPT route under the terms and student-safety plan. The Rust route and desktop client are available for frontend wiring and authorized testing. Google Classroom remains offline pending registration and authorized test access.
 
 ## #7 — Sign in with ChatGPT
 
@@ -8,14 +8,14 @@ The [quickstart](https://developers.openai.com/siwc/quickstart) and [open-source
 
 ### Approval needed before implementation
 
-[Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) effective November 4, 2026 say “By integrating or using SIWC in your application, you agree to these Terms.” The maintainer must have authority to accept them and the incorporated [Terms of Use](https://openai.com/policies/terms-of-use/) and [Service Terms §15](https://openai.com/policies/service-terms/). Check regional terms. Review the complete documents, including these decision points.
+[Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) effective November 4, 2026 say “By integrating or using SIWC in your application, you agree to these Terms.” The maintainer needs authority to accept them and the incorporated [Terms of Use](https://openai.com/policies/terms-of-use/) and [Service Terms §15](https://openai.com/policies/service-terms/). Check regional terms. Review the complete documents, including these decision points.
 
 - §§1–2 require LockIn’s own name, documented OAuth only, and persistent tokens stored locally under user control. Limit processing to authorized purposes. Provide a legally adequate privacy notice before processing, minimize data, secure the app, obtain necessary consents, support revocation, promptly report relevant incidents to OpenAI and maintain support and updates.
 - §3.1 requires free access to the plan route and requests from the authenticated user’s own controlled runtime, solely for LockIn. No pooling, resale, account rotation, proxy access for others or bypassing limits. Background use needs express consent. Proposed first version permits only user-initiated tutoring.
 - §§4–7 cover applicable law, [usage policies](https://openai.com/policies/usage-policies/), applicable license, prohibited conduct, authorized branding, feedback and enforcement. No implied endorsement. The [devkit license](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE) is noncommercial. Do not copy or relicense the kit as MIT. Write the Rust client independently against documented interfaces and recheck any third-party distribution obligations.
 - Terms of Use, Registration and access, require at least 13 or the applicable higher country minimum, and parent or legal guardian permission under 18. SIWC §4 prohibits sending personal information of children under 13 or the applicable digital-consent age. Do not treat store=false as a legal exemption or a zero-retention agreement. Before distribution approve age and consent handling, student-facing privacy disclosures, jurisdictional review and a safety plan. Keep the route unavailable when eligibility cannot be established. Follow [under-18 guidance](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) on safeguards, age-appropriate filtering, reporting and escalation. No automatic export uploads or assessment completion.
 
-### Proposed implementation after approval
+### Implementation and release requirements
 
 1. Follow [UX guidance](https://developers.openai.com/siwc/ui-ux-guidelines). Offer Continue with ChatGPT as optional. Show the precise text to send and the selected billing route. Respect a declined grant. Keep API keys and Ollama independent.
 2. In Rust, persist a distinct opaque host ID per installation before registration, for example a UUIDv4 URI. Follow [registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) with the system browser, fresh state, nonce, S256 PKCE and a short-lived listener bound only to 127.0.0.1. Use an HTTP loopback redirect such as http://127.0.0.1:54321/auth/callback with fixed path and variable port. Do not use localhost. Check callback host, path, state and errors.
@@ -47,4 +47,4 @@ The Rust Classroom projector consumes complete results for one authorized studen
 
 The Rust Responses decoder handles bounded HTTP SSE chunks and emits text deltas. It requires a completion event, distinguishes usage-limit and usage-unavailable failures, and treats an interrupted stream as incomplete. A future transport must handle HTTP status errors, validate content type, close on cancellation and forward events only to the initiating main webview. The decoder follows the published protocol without devkit code.
 
-Neither module exposes IPC or opens a network connection. Google Desktop registration and authorization for the intended test account are pending. The ChatGPT plan route awaits the maintainer's terms and student-safety decision.
+The Classroom projector remains offline. Google Desktop registration and authorization for the intended test account are pending. The Responses decoder is wired to the ChatGPT route. The consent UI and an authorized end-to-end sign-in are still needed before release.

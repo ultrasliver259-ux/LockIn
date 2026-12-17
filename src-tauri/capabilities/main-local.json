@@ -19,6 +19,11 @@
     "allow-release-unbilled",
     "allow-save-import",
     "allow-import-metadata",
-    "allow-replace-source"
+    "allow-replace-source",
+    "allow-chatgpt-connect",
+    "allow-chatgpt-status",
+    "allow-chatgpt-disconnect",
+    "allow-chatgpt-models",
+    "allow-chatgpt-ask"
   ]
 }

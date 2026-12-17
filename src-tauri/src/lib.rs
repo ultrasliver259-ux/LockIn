@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
+pub mod chatgpt;
 pub mod classroom;
 pub mod imports;
 pub mod responses_stream;

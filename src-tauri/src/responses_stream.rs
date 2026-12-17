@@ -7,7 +7,7 @@ const INVALID: &str = "INVALID_PROVIDER_STREAM";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
     Text(String),
-    Completed,
+    Completed(Option<i64>),
 }
 
 #[derive(Default)]
@@ -52,7 +52,7 @@ impl Decoder {
                     }
                     let value: Value = serde_json::from_slice(&self.data).map_err(|_| INVALID)?;
                     if let Some(event) = classify(&value)? {
-                        self.completed = event == Event::Completed;
+                        self.completed = matches!(event, Event::Completed(_));
                         events.push(event);
                     }
                     self.data.clear();
@@ -84,7 +84,11 @@ fn classify(value: &Value) -> Result<Option<Event>, &'static str> {
         "response.output_text.delta" => Ok(Some(Event::Text(
             value["delta"].as_str().ok_or(INVALID)?.into(),
         ))),
-        "response.completed" => Ok(Some(Event::Completed)),
+        "response.completed" => Ok(Some(Event::Completed(
+            value["response"]["usage"]["total_tokens"]
+                .as_i64()
+                .filter(|n| (0..=1_000_000_000).contains(n)),
+        ))),
         "response.incomplete" => Err("PROVIDER_STREAM_INCOMPLETE"),
         "response.failed" | "error" => {
             let code = value["response"]["error"]["code"]
@@ -113,7 +117,7 @@ mod tests {
         for byte in wire.as_bytes() {
             result.extend(decoder.push(&[*byte]).unwrap());
         }
-        assert_eq!(result, [Event::Text("café".into()), Event::Completed]);
+        assert_eq!(result, [Event::Text("café".into()), Event::Completed(None)]);
         assert_eq!(decoder.finish(), Ok(()));
         assert_eq!(
             Decoder::default().finish(),
