@@ -26,6 +26,7 @@ export type Field =
   | "due"
   | "score"
   | "possible"
+  | "worth"
   | "percent"
   | "status"
   | "missing"
@@ -88,6 +89,9 @@ const ALIASES: Record<Field, string[]> = {
     "total points",
     "total",
   ],
+  // Points an assignment counts for when its score is marked on another
+  // scale (Jupiter: score "8 / 10", worth "× 20" counts as 16 of 20).
+  worth: ["worth"],
   percent: ["percent", "percentage", "pct"],
   status: ["status", "flag", "flags", "comments flags"],
   missing: ["missing"],
@@ -223,6 +227,20 @@ function saysTurnedIn(status: string) {
     .some((s) => TURNED_IN_LABEL.test(s));
 }
 
+/** A "Worth" value such as "× 20". A header spanning two columns puts the
+ * sign and the number in separate cells, so the next cell is read too. */
+function worthOf(row: string[], i: number | undefined): number | null {
+  if (i === undefined) return null;
+  for (const text of [row[i], row[i + 1]]) {
+    const m =
+      /^\s*(?:[×x*]\s*)?(\d{1,5}(?:\.\d+)?)\s*(?:pts?|points)?\s*$/i.exec(
+        text ?? "",
+      );
+    if (m && +m[1] > 0) return +m[1];
+  }
+  return null;
+}
+
 export function rowToAssignment(
   row: string[],
   c: Columns,
@@ -274,6 +292,15 @@ export function rowToAssignment(
     earned = Math.round(score.value * possible) / 100;
   } else if (score.kind === "other") {
     ctx.warnings.add("NON_NUMERIC_SCORE", courseTitle, title);
+  }
+  // Rescale to the points the assignment is worth.
+  const worth = worthOf(row, c.worth);
+  if (worth !== null) {
+    if (possible !== null && possible > 0) {
+      if (earned !== null)
+        earned = Math.round((earned / possible) * worth * 100) / 100;
+      possible = worth;
+    } else if (possible === null && earned === null) possible = worth;
   }
   // Extra credit needs explicit evidence: a flag, an extra-credit category or
   // status, an extra-credit title, or points scored against an explicit 0.

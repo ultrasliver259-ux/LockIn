@@ -745,7 +745,8 @@ test("a saved Jupiter class Grades page imports with its categories", async () =
   // the top tab and the print-only cell is never used.
   assert.equal(c.title, "Synthetic Geometry-A");
   assert.deepEqual(c.weights, { Homework: 40, Tests: 60 });
-  // Header cells span several columns; Category still lines up.
+  // Header cells span several columns; Category still lines up. Scores are
+  // rescaled to the points in the Worth column.
   assert.deepEqual(
     c.assignments.map((a) => [
       a.title,
@@ -760,8 +761,8 @@ test("a saved Jupiter class Grades page imports with its categories", async () =
         "Synthetic homework 1",
         "Homework",
         "graded",
-        9,
-        10,
+        18, // 9 / 10, worth 20 points
+        20,
         endOfDay(2026, 12, 3),
       ],
       [
@@ -769,7 +770,7 @@ test("a saved Jupiter class Grades page imports with its categories", async () =
         "Homework",
         "missing",
         null,
-        15,
+        30, // marked out of 15, worth 30 points
         endOfDay(2026, 12, 5),
       ],
       ["Synthetic test 1", "Tests", "graded", 40, 50, endOfDay(2026, 12, 8)],
