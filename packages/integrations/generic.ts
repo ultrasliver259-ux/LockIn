@@ -148,6 +148,14 @@ const GENERIC_HEADINGS =
 const CATEGORY_HEADING =
   /^(.*?)\s*[(\[]?\s*(?:weight(?:ed)?|worth)?\s*:?\s*(\d+(?:\.\d+)?)\s*%\s*(?:of (?:the )?grade)?\s*[)\]]?$/i;
 
+/** How analyzeHtml treats a heading. Exported for the inspect script. */
+export function headingKind(text: string) {
+  if (/^attendance\b/i.test(text) || GENERIC_HEADINGS.test(text))
+    return "ignored";
+  const cat = CATEGORY_HEADING.exec(text);
+  return cat && cat[1] ? "weighted-category" : "course-or-category";
+}
+
 export async function analyzeHtml(
   text: string,
   source: string,

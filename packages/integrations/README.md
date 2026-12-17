@@ -72,6 +72,16 @@ Every warning names the course and, where relevant, the item. Show them in the p
 - **Dates.** Month-first US formats, ISO 8601 and month names are accepted. A date-only value means 11:59 PM in the computer's local time. Month and day without a year take the nearest year to the import time, and keep any time shown. Impossible dates such as 2/30 are rejected rather than rolled over. Classroom API dates are UTC, as the API documents.
 - **Timestamps.** `parsedAt` is the import time. `exportedAt` is set when the file states it (`retrievedAt` in API bundles). Neither is persisted yet (backend issue filed).
 
+## Checking a real export without sharing it
+
+When a real saved page or export fails to import, run this on your own computer:
+
+```bash
+npm run inspect-export -w @lockin/integrations -- path/to/grades.html
+```
+
+Add `--platform classroom`, `--platform campus` or `--platform jupiter` when the platform is not detected, for example for CSV files. The command reads the file locally and sends nothing anywhere. It prints only structure: the detected platform, headings by kind, table headers, the parse result, counts by status and the warning codes. Table header cells are printed only when they are known header names. Any other cell is shown only as `<other>`. JSON key names are printed only from a fixed list; other keys are counted. No titles, names, scores, dates or URLs are printed. Read the summary before you share it. Never attach the export itself to an issue, PR or chat: this repository is public, and a deleted comment's attachment may stay reachable by its link.
+
 ## LockIn CSV template
 
 The fallback format, accepted by every adapter. A student can fill it in, or copy their grades page into a spreadsheet and save it as CSV. Headers are case-insensitive. Spaces, underscores and punctuation are ignored. Comma, semicolon and tab delimiters work. Common gradebook aliases are accepted, for example `Assignment Name`, `Points Possible`, `Out of`, `Due Date`, `Grading Category` and `Weight`.
