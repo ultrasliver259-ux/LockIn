@@ -9,6 +9,9 @@ import { knownHeader } from "./tabular.ts";
 
 // Status values double as the summary's own vocabulary ("graded=4").
 const STATUS_WORDS = new Set(["graded", "missing", "pending", "submitted"]);
+// A Jupiter page's title is just "Jupiter", part of the platform name the
+// summary prints.
+const PLATFORM_WORDS = new Set(["jupiter"]);
 
 const dir = new URL("./fixtures/", import.meta.url);
 
@@ -37,7 +40,8 @@ function sensitiveText(name: string, text: string): string[] {
         s.length >= 3 &&
         !/^[\d.,%/\s-]+$/.test(s) &&
         !knownHeader(s) &&
-        !STATUS_WORDS.has(s.toLowerCase()),
+        !STATUS_WORDS.has(s.toLowerCase()) &&
+        !PLATFORM_WORDS.has(s.toLowerCase()),
     );
 }
 

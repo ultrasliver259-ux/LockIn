@@ -2,6 +2,9 @@
 // can tell the student which page to save instead. Only fixed page names
 // are returned; no text from the page is.
 
+import { decodeEntities } from "./html.ts";
+import { cleanText } from "./normalize.ts";
+
 export type PageKind =
   /** Infinite Campus navigation frame. The content was in an inner frame. */
   | "campus-frame"
@@ -36,6 +39,23 @@ const ADVICE: Record<PageKind, string> = {
   "jupiter-todo":
     "This is the Jupiter To Do page. It lists due dates and missing work but no point values, so it cannot be imported as grades. Open a class, choose Grades, and save that page.",
 };
+
+/** The class name on a saved Jupiter Grades page. It sits in the class
+ * header box, not in a heading. The student's name is in other boxes
+ * (top tab, print-only cell) and is never read. */
+export function jupiterCourseTitle(text: string): string | null {
+  const head = text.slice(0, 2 * 1024 * 1024);
+  if (
+    !/<input\b[^>]*name="from"[^>]*value="grades"/i.test(head) ||
+    !/jupitered|<title>\s*jupiter\b/i.test(head)
+  )
+    return null;
+  const m =
+    /<td\b[^>]*\bclass="wide"[^>]*>\s*<div class="big">([^<]{1,200})<\/div>/i.exec(
+      head,
+    );
+  return m ? cleanText(decodeEntities(m[1]), 120) || null : null;
+}
 
 export function identifyPage(text: string): PageInfo | null {
   const head = text.slice(0, 2 * 1024 * 1024);

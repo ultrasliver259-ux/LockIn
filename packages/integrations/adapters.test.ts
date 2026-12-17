@@ -735,6 +735,51 @@ test("saved portal tables may open with a title row above the header", async () 
   );
 });
 
+test("a saved Jupiter class Grades page imports with its categories", async () => {
+  const page = fixture("jupiter-classpage.html");
+  assert.equal(detectAdapter(page), jupiterEd);
+  const r = await run(jupiterEd, page);
+  assert.equal(r.courses.length, 1);
+  const [c] = r.courses;
+  // The class name comes from the class header box. The student's name in
+  // the top tab and the print-only cell is never used.
+  assert.equal(c.title, "Synthetic Geometry-A");
+  assert.deepEqual(c.weights, { Homework: 40, Tests: 60 });
+  // Header cells span several columns; Category still lines up.
+  assert.deepEqual(
+    c.assignments.map((a) => [
+      a.title,
+      a.category,
+      a.status,
+      "earned" in a ? a.earned : null,
+      a.possible,
+      a.due,
+    ]),
+    [
+      [
+        "Synthetic homework 1",
+        "Homework",
+        "graded",
+        9,
+        10,
+        endOfDay(2026, 12, 3),
+      ],
+      [
+        "Synthetic homework 2",
+        "Homework",
+        "missing",
+        null,
+        15,
+        endOfDay(2026, 12, 5),
+      ],
+      ["Synthetic test 1", "Tests", "graded", 40, 50, endOfDay(2026, 12, 8)],
+    ],
+  );
+  const json = JSON.stringify(r);
+  assert.doesNotMatch(json, /SAMPLE|Synthetic Teacher|Period 2|Valley/);
+  importPayload(r);
+});
+
 test("an attendance-only page yields no invented course", async () => {
   await zeroSaves(
     infiniteCampus,
