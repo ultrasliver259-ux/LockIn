@@ -12,18 +12,21 @@ This note covers how a Windows smoke build is produced, how to check that a down
 
 ## Checking a downloaded `lockin.exe`
 
-Each smoke artifact contains `lockin.exe`, `lockin.exe.sha256` and `provenance.txt`. The SHA-256 is also printed in the job log and the run summary.
+Each smoke artifact contains `lockin.exe`, `lockin.exe.sha256` and `provenance.txt`. Those files sit inside the downloaded archive, so they are not trusted on their own. Start from the repository on GitHub instead.
 
-1. Open the Actions run named in `provenance.txt`. Check that its SHA-256 for your architecture matches `provenance.txt`.
-2. In PowerShell, in the extracted folder:
+1. In `ultrasliver259-ux/LockIn`, open the pull request's **Checks** tab. Open the `windows` job for your architecture from there, not from a link inside the archive.
+2. In that job's log, or in the run summary, note the `sha256=`, `built_commit=` and `pr_head=` values. Check that `provenance.txt` from the archive shows the same values.
+3. In PowerShell, in the extracted folder:
 
    ```powershell
    Get-FileHash .\lockin.exe -Algorithm SHA256
    ```
 
-   The hash must equal the `sha256=` line. If it differs, do not run the file, and report it.
+   The hash must equal the `sha256=` value in the job log. If it differs, do not run the file, and report it.
 
 The "digest" GitHub shows on the artifact list is the hash of the **zip**, not of `lockin.exe`.
+
+The checksum and `provenance.txt` are records produced by CI. They are not signatures or attestations.
 
 ## If Windows Security reports a virus or unwanted software
 
@@ -36,7 +39,7 @@ Collect these without attaching the executable or any student data:
   Get-MpThreat | Select-Object ThreatID, ThreatName, SeverityID
   ```
 
-- The SHA-256 of the blocked file, plus the artifact name, run URL and `built_commit` from `provenance.txt`.
+- The SHA-256 of the blocked file, and the artifact name. Then take the run and `built_commit` from the pull request's Checks page, as described above.
 - The Windows edition, the architecture (ARM64 or x64) and the Defender security intelligence version (`Get-MpComputerStatus | Select-Object AntivirusSignatureVersion`).
 
 A detection is not a false positive just because the file is unsigned. Treat it as unresolved until the detection name and the file hash have been checked against the build.
@@ -45,12 +48,13 @@ A detection is not a false positive just because the file is unsigned. Treat it 
 
 These behaviors are intended, and are listed so a detection can be compared against them:
 
-- It opens the system browser for ChatGPT sign-in (`open::that_detached`).
-- It listens on `127.0.0.1` for the OAuth callback only during sign-in.
-- It stores the refresh token in Windows Credential Manager (`keyring`, `windows-native`).
-- It makes HTTPS requests only to the provider hosts in `src-tauri/src/chatgpt.rs` and `src-tauri/src/tutor.rs`, plus local Ollama at `127.0.0.1:11434` when that route is chosen.
-- It keeps a local SQLite database.
-- It downloads no executables and starts no other process apart from the browser.
+- **Browser for sign-in:** it opens the system browser for ChatGPT sign-in through `open::that_detached`. With default features on Windows, that starts a hidden `powershell.exe`, which falls back to `explorer.exe`. See the investigation record below.
+- **WebView2:** the WebView2 runtime starts its own `msedgewebview2.exe` child processes for the window.
+- **Loopback listener:** it listens on `127.0.0.1` for the OAuth callback only during sign-in.
+- **Credentials:** it stores the refresh token in Windows Credential Manager (`keyring`, `windows-native`).
+- **Network:** it makes HTTPS requests to the provider hosts in `src-tauri/src/chatgpt.rs` and `src-tauri/src/tutor.rs`, or to a user-configured HTTPS endpoint when the Tutor's custom route is chosen. It contacts local Ollama at `127.0.0.1:11434` when that route is chosen.
+- **Storage:** it keeps a local SQLite database.
+- **No downloads:** it downloads no executables. The app code starts no other process; the PowerShell or Explorer launch above happens inside the `open` crate.
 
 ## If the evidence supports a false positive
 
@@ -80,7 +84,7 @@ Check current eligibility and pricing with each provider before choosing.
 - `Behavior:Win32/DefenseEvasion.A!ml`, threat ID 2147738096, severity ID 5.
 - Resource `lockin-smoke-ARM64/lockin.exe`.
 - Detected twice, at 2026-12-17 07:38:31 and 07:38:44 UTC (23:38 PST on 2026-12-16).
-- Associated process `C:\Windows\explorer.exe`. Both actions succeeded, so the file was quarantined.
+- Associated process `C:\Windows\explorer.exe`. Windows recorded both actions as successful (`ActionSuccess: True`). Which action was taken, for example quarantine, needs the event detail.
 
 `Behavior:` means the detection came from run-time behavior monitoring, not from a file signature. `!ml` means a machine-learning model made the verdict.
 
@@ -95,7 +99,7 @@ Four ARM64 smoke artifacts existed before 07:38:31 UTC. All four use the same de
 | `412153c` (#23) | 49994029075 | `efa4bc6` | 06:49:10 | `fcc2c8d01acdd6b1a8a510ce6077b0664926e957e91b9f396fcc600a2bb18468` |
 | `d6f1765` (#23) | 49993139250 | `b5c4897` | 06:43:17 | `180e160d712fc91b5095ac3fe239bc03b6b79a68d01c8f3ce98e63d1ad24d0a8` |
 
-To identify the build, hash the downloaded zip if it is still in Downloads: `Get-FileHash .\lockin-smoke-ARM64.zip -Algorithm SHA256`. Match the result against the table. Do not extract or run anything.
+These are candidate artifacts, matched against Actions metadata. The table does not identify the file on Daniel's machine. To identify it, hash the downloaded zip if it is still in Downloads: `Get-FileHash .\lockin-smoke-ARM64.zip -Algorithm SHA256`. Match the result against the table. Do not extract or run anything, and do not restore the quarantined file.
 
 ### Code path that matches the category
 
@@ -106,7 +110,7 @@ To identify the build, hash the downloaded zip if it is still in Downloads: `Get
 
 Source: `open-5.4.5/src/windows.rs` and `src/powershell.ps1`. An unsigned, newly seen executable starting a hidden script interpreter with an inline command matches common defense-evasion heuristics. These are MITRE ATT&CK T1059.001 (PowerShell) and T1564.003 (hidden window).
 
-This is the only place in the desktop code that starts a process. Nothing else in `src-tauri/src` uses `std::process` or `Command`. WebView2 starts its own `msedgewebview2.exe` children.
+This is the only place in the app code that starts a process. Nothing else in `src-tauri/src` uses `std::process` or `Command`. Separately, the WebView2 runtime starts its own `msedgewebview2.exe` children.
 
 **Not yet confirmed as the trigger.** That needs the Defender event detail, especially whether the detection fired at app launch or when "Connect ChatGPT" was pressed. Read-only commands to collect it:
 
@@ -120,5 +124,6 @@ Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' |
 
 - `open` has an opt-in `shellexecute-on-windows` feature. It opens the URL through the Windows `ShellExecuteExW` API in-process, with no PowerShell and no hidden window.
 - The change would be one line in `src-tauri/Cargo.toml`: `open = { version = "5", features = ["shellexecute-on-windows"] }`.
+- It belongs in its own pull request, separate from this documentation and from the distribution hold.
 - The justification is least privilege: opening a URL should not need a script interpreter. It does not depend on the antivirus verdict.
 - If the detection still occurs with that change, or turns out unrelated to sign-in, submit to Microsoft through the file submission portal as described above.
