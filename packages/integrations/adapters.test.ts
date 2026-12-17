@@ -781,6 +781,49 @@ test("a saved Jupiter class Grades page imports with its categories", async () =
   importPayload(r);
 });
 
+test("a Worth column rescales only on a Jupiter Grades page", async () => {
+  const points = (r: ImportReport) =>
+    r.courses[0].assignments.map((a) => [
+      "earned" in a ? a.earned : null,
+      a.possible,
+    ]);
+  // Blank Worth next to a numeric column: nothing is rescaled.
+  const csv =
+    "Course,Assignment,Score,Worth,Possible\n" +
+    "Math,Quiz,8/10,,100\n" +
+    "Math,Test,6/10,,10\n";
+  for (const adapter of [infiniteCampus, jupiterEd])
+    assert.deepEqual(points(await run(adapter, csv)), [
+      [8, 10],
+      [6, 10],
+    ]);
+  // A filled Worth column outside a Jupiter Grades page is not read.
+  const csvFilled = csv.replace(",,100", ",20,100").replace(",,10", ",20,10");
+  for (const adapter of [infiniteCampus, jupiterEd])
+    assert.deepEqual(points(await run(adapter, csvFilled)), [
+      [8, 10],
+      [6, 10],
+    ]);
+  const table =
+    "<!doctype html><h2>Synthetic Algebra</h2><table>" +
+    "<tr><th>Assignment</th><th>Score</th><th>Worth</th><th>Possible</th></tr>" +
+    "<tr><td>Quiz</td><td>8/10</td><td>× 20</td><td>100</td></tr></table>";
+  assert.deepEqual(points(await run(infiniteCampus, table)), [[8, 10]]);
+  // On a Jupiter Grades page, a blank Worth cell is not filled from the
+  // next column.
+  const page = fixture("jupiter-classpage.html").replace(
+    /<td>×<\/td>(\s*)<td>50<\/td>/,
+    "<td></td>$1<td>99</td>",
+  );
+  assert.notEqual(page, fixture("jupiter-classpage.html"));
+  const r = await run(jupiterEd, page);
+  assert.deepEqual(byTitle(r, "Synthetic Geometry-A", "Synthetic test 1"), {
+    ...byTitle(r, "Synthetic Geometry-A", "Synthetic test 1"),
+    earned: 40,
+    possible: 50,
+  });
+});
+
 test("an attendance-only page yields no invented course", async () => {
   await zeroSaves(
     infiniteCampus,

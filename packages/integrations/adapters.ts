@@ -6,7 +6,11 @@ import {
   SOURCE as GCLASSROOM,
 } from "./google-classroom.ts";
 import { readHtml } from "./html.ts";
-import { identifyPage, jupiterCourseTitle } from "./pages.ts";
+import {
+  identifyPage,
+  isJupiterGradesPage,
+  jupiterCourseTitle,
+} from "./pages.ts";
 import { ExportError, type ImportReport, type ParseOptions } from "./report.ts";
 
 export interface SchoolAdapter extends ExportParser {
@@ -31,8 +35,11 @@ function portalAdapter(source: string, platform: string): SchoolAdapter {
   const analyze = async (text: string, opts: ParseOptions) => {
     if (!looksLikeHtml(text)) return analyzeCsv(text, source, opts);
     try {
-      const courseTitle = jupiterCourseTitle(text);
-      return await analyzeHtml(text, source, opts, { courseTitle });
+      const jupiterGrades = source === "jupitered" && isJupiterGradesPage(text);
+      return await analyzeHtml(text, source, opts, {
+        courseTitle: jupiterGrades ? jupiterCourseTitle(text) : null,
+        jupiterGrades,
+      });
     } catch (e) {
       // Say which page to save instead when this one holds no grades.
       const page = identifyPage(text);

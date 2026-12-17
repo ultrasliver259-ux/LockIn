@@ -196,7 +196,7 @@ export async function analyzeHtml(
   text: string,
   source: string,
   opts: ParseOptions,
-  hints: { courseTitle?: string | null } = {},
+  hints: { courseTitle?: string | null; jupiterGrades?: boolean } = {},
 ): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
@@ -282,11 +282,17 @@ export async function analyzeHtml(
         continue;
       }
       const c = ensureCourse();
+      // Only a Jupiter Grades page has a Worth column with a known meaning.
+      const wi = hints.jupiterGrades
+        ? head.findIndex((h) => /^worth$/i.test(h.trim()))
+        : -1;
+      const worth =
+        wi >= 0 ? { col: wi, spansNext: head[wi + 1] === "" } : undefined;
       for (const r of rows) {
         const a = rowToAssignment(
           r,
           cols,
-          { now, warnings, category },
+          { now, warnings, category, worth },
           c.title,
         );
         if (a) c.assignments.push(a);
