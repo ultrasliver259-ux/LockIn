@@ -95,6 +95,10 @@ export const desktop = {
 // Transport or deserialization failures may originate in Tauri before a command runs.
 const errors = [
   "DATABASE",
+  "ABORTED",
+  "CONSENT_REQUIRED",
+  "INVALID_IMPORT",
+  "ACCESS_DENIED",
   "INVALID_COURSE",
   "INVALID_SETTINGS",
   "BUDGET_EXCEEDED",
@@ -109,6 +113,36 @@ const errors = [
   "INVALID_EXPORT",
 ] as const;
 export function errorCode(error: unknown) {
+  if (
+    error &&
+    typeof error === "object" &&
+    "name" in error &&
+    error.name === "AbortError"
+  )
+    return "ABORTED";
   const value = error instanceof Error ? error.message : error;
   return errors.find((code) => code === value) ?? "IPC_FAILURE";
+}
+
+const reasons = [
+  "UNSUPPORTED_FORMAT",
+  "MALFORMED_JSON",
+  "MALFORMED_CSV",
+  "MISSING_COLUMNS",
+  "MULTIPLE_STUDENTS",
+  "AMBIGUOUS_RECORDS",
+  "NO_COURSES",
+  "TOO_LARGE",
+] as const;
+export function exportReason(error: unknown) {
+  const code = errorCode(error);
+  if (code === "EXPORT_TOO_LARGE") return "TOO_LARGE";
+  if (
+    code !== "INVALID_EXPORT" ||
+    !error ||
+    typeof error !== "object" ||
+    !("reason" in error)
+  )
+    return undefined;
+  return reasons.find((reason) => reason === error.reason);
 }
