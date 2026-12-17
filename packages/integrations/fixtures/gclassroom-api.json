@@ -1,0 +1,68 @@
+{
+  "kind": "lockin.gclassroom-api.v1",
+  "retrievedAt": "2026-12-10T12:00:00Z",
+  "course": {
+    "id": "700000000001",
+    "name": "Synthetic World History",
+    "section": "Block A",
+    "gradebookSettings": {
+      "calculationType": "WEIGHTED_CATEGORIES",
+      "gradeCategories": [
+        { "id": "c1", "name": "Essays", "weight": 600000 },
+        { "id": "c2", "name": "Homework", "weight": 400000 }
+      ]
+    }
+  },
+  "courseWork": [
+    {
+      "id": "800000000001",
+      "title": "Industrial Revolution essay",
+      "state": "PUBLISHED",
+      "maxPoints": 100,
+      "dueDate": { "year": 2026, "month": 11, "day": 20 },
+      "dueTime": { "hours": 5, "minutes": 0 },
+      "gradeCategory": { "id": "c1", "name": "Essays", "weight": 600000 }
+    },
+    {
+      "id": "800000000002",
+      "title": "Map homework",
+      "state": "PUBLISHED",
+      "maxPoints": 10,
+      "dueDate": { "year": 2026, "month": 12, "day": 1 },
+      "gradeCategory": { "id": "c2", "name": "Homework", "weight": 400000 }
+    },
+    {
+      "id": "800000000003",
+      "title": "Timeline homework",
+      "state": "PUBLISHED",
+      "maxPoints": 10,
+      "dueDate": { "year": 2026, "month": 12, "day": 18 },
+      "gradeCategory": { "id": "c2", "name": "Homework", "weight": 400000 }
+    },
+    {
+      "id": "800000000004",
+      "title": "Draft that is not published",
+      "state": "DRAFT",
+      "maxPoints": 10
+    }
+  ],
+  "studentSubmissions": [
+    {
+      "courseWorkId": "800000000001",
+      "userId": "me-synthetic",
+      "state": "RETURNED",
+      "assignedGrade": 88
+    },
+    {
+      "courseWorkId": "800000000002",
+      "userId": "me-synthetic",
+      "state": "CREATED",
+      "late": true
+    },
+    {
+      "courseWorkId": "800000000003",
+      "userId": "me-synthetic",
+      "state": "NEW"
+    }
+  ]
+}

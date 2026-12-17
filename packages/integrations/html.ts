@@ -1,0 +1,155 @@
+// Text-only HTML reader for pages a student saved from their own portal.
+// It never builds a DOM, loads resources or runs scripts. Script, style,
+// template and comment content is discarded before tokenizing.
+
+export type Block =
+  | { type: "heading"; level: number; text: string }
+  | { type: "table"; caption: string; rows: string[][] };
+
+export interface HtmlDoc {
+  title: string;
+  blocks: Block[];
+  /** Hosts named in "saved from" comments or canonical links, lowercased. */
+  hosts: string[];
+}
+
+const NAMED: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  check: "✓",
+};
+
+export function decodeEntities(text: string) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (all, body: string) => {
+    if (body[0] === "#") {
+      const code =
+        body[1] === "x" || body[1] === "X"
+          ? parseInt(body.slice(2), 16)
+          : parseInt(body.slice(1), 10);
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+        ? String.fromCodePoint(code)
+        : "\uFFFD";
+    }
+    return NAMED[body.toLowerCase()] ?? all;
+  });
+}
+
+function hostsOf(src: string) {
+  const hosts = new Set<string>();
+  const re =
+    /(?:saved from url=\(\d+\)|<link[^>]+rel=["']?canonical["']?[^>]+href=["']?|<base[^>]+href=["']?)(https?:\/\/([^/"'\s>:]+))/gi;
+  for (const m of src.matchAll(re)) hosts.add(m[2].toLowerCase());
+  return [...hosts];
+}
+
+const BLOCK_BREAK = /^(?:br|p|div|li|tr|td|th|h[1-6]|caption|section|article)$/;
+
+export function readHtml(src: string): HtmlDoc {
+  const hosts = hostsOf(src);
+  const body = src
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(
+      /<(script|style|template|noscript|svg|math|iframe|object)\b[\s\S]*?(?:<\/\1\s*>|$)/gi,
+      " ",
+    );
+  const blocks: Block[] = [];
+  let title = "";
+  let inTitle = false;
+  let heading: { level: number; text: string; tag: string } | null = null;
+  type T = {
+    caption: string;
+    rows: string[][];
+    cell: string | null;
+    inCaption: boolean;
+  };
+  const tables: T[] = [];
+  const top = () => tables[tables.length - 1];
+  const append = (text: string) => {
+    if (inTitle) title += text;
+    else if (heading) heading.text += text;
+    else if (top()?.inCaption) top().caption += text;
+    else if (top() && top().cell !== null) top().cell += text;
+  };
+  const closeCell = (t: T) => {
+    if (t.cell === null) return;
+    if (!t.rows.length) t.rows.push([]);
+    t.rows[t.rows.length - 1].push(clean(t.cell));
+    t.cell = null;
+  };
+  const re = /<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)|</g;
+  for (const m of body.matchAll(re)) {
+    if (m[4] !== undefined || m[0] === "<") {
+      append(decodeEntities(m[4] ?? "<"));
+      continue;
+    }
+    const closing = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const attrs = m[3] ?? "";
+    if (BLOCK_BREAK.test(tag)) append(" ");
+    const h = /^h([1-6])$/.exec(tag);
+    const role = /\brole\s*=\s*["']?heading/i.test(attrs);
+    if (tag === "title") inTitle = !closing;
+    else if (!closing && (h || role)) {
+      flushHeading();
+      heading = { level: h ? +h[1] : ariaLevel(attrs), text: "", tag };
+    } else if (closing && heading?.tag === tag) {
+      flushHeading();
+    } else if (tag === "table") {
+      if (!closing)
+        tables.push({ caption: "", rows: [], cell: null, inCaption: false });
+      else {
+        const t = tables.pop();
+        if (t) {
+          closeCell(t);
+          blocks.push({
+            type: "table",
+            caption: clean(t.caption),
+            rows: t.rows.filter((r) => r.some((c) => c !== "")),
+          });
+        }
+      }
+    } else if (top()) {
+      const t = top();
+      if (tag === "caption") t.inCaption = !closing;
+      else if (tag === "tr") {
+        closeCell(t);
+        if (!closing) t.rows.push([]);
+      } else if (tag === "td" || tag === "th") {
+        closeCell(t);
+        if (!closing) {
+          if (!t.rows.length) t.rows.push([]);
+          t.cell = "";
+        }
+      }
+    }
+  }
+  flushHeading();
+  return { title: clean(title), blocks, hosts };
+
+  function flushHeading() {
+    if (!heading) return;
+    const text = clean(heading.text);
+    if (text) blocks.push({ type: "heading", level: heading.level, text });
+    heading = null;
+  }
+}
+
+function ariaLevel(attrs: string) {
+  const m = /aria-level\s*=\s*["']?(\d)/i.exec(attrs);
+  return m ? +m[1] : 2;
+}
+
+function clean(text: string) {
+  return text.replace(/\s+/g, " ").trim();
+}
