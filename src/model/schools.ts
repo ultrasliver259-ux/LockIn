@@ -99,6 +99,30 @@ export function checkParsed(
   };
 }
 
+export type ImportTicket = {
+  generation: number;
+  courses: Course[] | null;
+};
+
+export function beginImportRead(generation: number): ImportTicket {
+  return { generation: generation + 1, courses: null };
+}
+
+export function publishImportRead(
+  current: ImportTicket,
+  ticket: number,
+  courses: Course[] | null,
+): ImportTicket {
+  if (ticket !== current.generation) return current;
+  return { generation: current.generation, courses };
+}
+
+export function writableCourses(
+  current: ImportTicket,
+): readonly Course[] | null {
+  return current.courses;
+}
+
 export function coursesForConfirmedSave(
   checked: Extract<CheckedExport, { ok: true }>,
   confirmRemoved: boolean,

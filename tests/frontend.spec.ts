@@ -95,6 +95,92 @@ test("school sync stays unavailable and JSON can be previewed", async ({
   );
 });
 
+test("a second file clears the previous preview before it is read", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/schools");
+  const file = {
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          id: "json:old",
+          title: "Old course",
+          credits: 1,
+          weights: { work: 1 },
+          assignments: [
+            {
+              id: "task",
+              title: "Old task",
+              category: "work",
+              due: null,
+              possible: 10,
+              status: "pending",
+            },
+          ],
+        },
+      ]),
+    ),
+  };
+  await page.getByLabel("Normalized JSON file").setInputFiles({
+    ...file,
+    name: "old.json",
+  });
+  await expect(page.getByText("Old course")).toBeVisible();
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    let release: (() => void) | undefined;
+    (
+      window as Window & { __releaseImportRead?: () => void }
+    ).__releaseImportRead = () => release?.();
+    File.prototype.text = function () {
+      const pending = original.call(this);
+      return new Promise((resolve, reject) => {
+        release = () => {
+          pending.then(resolve, reject);
+        };
+      });
+    };
+  });
+  await page.getByLabel("Normalized JSON file").setInputFiles({
+    ...file,
+    name: "new.json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          id: "json:new",
+          title: "New course",
+          credits: 1,
+          weights: { work: 1 },
+          assignments: [
+            {
+              id: "task",
+              title: "New task",
+              category: "work",
+              due: null,
+              possible: 10,
+              status: "pending",
+            },
+          ],
+        },
+      ]),
+    ),
+  });
+  await expect(page.getByText("Old course")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save import" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("Reading the selected file.")).toBeVisible();
+  await page.evaluate(() => {
+    (
+      window as Window & { __releaseImportRead?: () => void }
+    ).__releaseImportRead?.();
+  });
+  await expect(page.getByText("New course")).toBeVisible();
+  await expect(page.getByText("Old course")).toHaveCount(0);
+});
+
 test("ChatGPT sign-in is marked unavailable and does not collect a password", async ({
   page,
 }) => {

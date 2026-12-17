@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { importExport, normalizedJson, type Course } from "@lockin/core";
 import {
+  beginImportRead,
   checkParsed,
   coursesForConfirmedSave,
+  publishImportRead,
   sampleExport,
+  writableCourses,
 } from "./schools.ts";
 
 test("preview agrees with the file import controller", async () => {
@@ -91,4 +94,27 @@ test("empty and unconfirmed partial imports do not reach the desktop save", asyn
   );
   assert.equal(count, 1);
   assert.equal(writes, 1);
+});
+
+test("a second file drops the previous payload until its own preview is ready", () => {
+  const [first] = sampleExport as Course[];
+  const second: Course = {
+    ...first,
+    id: "json:next",
+    title: "Next course",
+  };
+  const ready = publishImportRead(beginImportRead(0), 1, [first]);
+  assert.deepEqual(
+    writableCourses(ready)?.map((course) => course.id),
+    ["json:sample"],
+  );
+  const started = beginImportRead(ready.generation);
+  assert.equal(writableCourses(started), null);
+  const stale = publishImportRead(started, ready.generation, [first]);
+  assert.equal(writableCourses(stale), null);
+  const next = publishImportRead(started, started.generation, [second]);
+  assert.deepEqual(
+    writableCourses(next)?.map((course) => course.id),
+    ["json:next"],
+  );
 });

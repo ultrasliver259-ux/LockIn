@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { normalizedJson, type Course } from "@lockin/core";
 import { explain } from "../model/errors.ts";
 import {
+  beginImportRead,
   checkParsed,
   coursesForConfirmedSave,
+  publishImportRead,
   sampleExport,
   schoolSources,
+  writableCourses,
+  type ImportTicket,
   type RemovedAssignment,
 } from "../model/schools.ts";
 import { useSession } from "../session.tsx";
@@ -13,6 +17,7 @@ import { Alert, Button, PageTitle, Pill } from "../ui/primitives.tsx";
 
 type Preview =
   | { state: "idle" }
+  | { state: "reading" }
   | { state: "error"; code: string }
   | {
       state: "ready";
@@ -29,25 +34,43 @@ export function Schools() {
   const [preview, setPreview] = useState<Preview>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const read = useRef<ImportTicket>({ generation: 0, courses: null });
+
+  function currentTicket() {
+    return read.current.generation;
+  }
 
   async function inspect(file: File) {
+    const ticket = beginImportRead(read.current.generation);
+    read.current = ticket;
     setMessage(null);
     setConfirmRemoval(false);
+    setPreview({ state: "reading" });
     if (file.size > 5 * 1024 * 1024) {
+      if (currentTicket() !== ticket.generation) return;
       setPreview({ state: "error", code: "EXPORT_TOO_LARGE" });
       return;
     }
     try {
       const text = await file.text();
+      if (currentTicket() !== ticket.generation) return;
       const parsed = await normalizedJson.parse(
         text,
         new AbortController().signal,
       );
+      if (currentTicket() !== ticket.generation) return;
       const checked = checkParsed(parsed, "json", saved);
+      if (currentTicket() !== ticket.generation) return;
       if (!checked.ok) {
+        read.current = publishImportRead(read.current, ticket.generation, null);
         setPreview({ state: "error", code: checked.code });
         return;
       }
+      read.current = publishImportRead(
+        read.current,
+        ticket.generation,
+        checked.courses,
+      );
       setPreview({
         state: "ready",
         courses: checked.courses,
@@ -60,6 +83,8 @@ export function Schools() {
         })),
       });
     } catch (error) {
+      if (currentTicket() !== ticket.generation) return;
+      read.current = publishImportRead(read.current, ticket.generation, null);
       const code =
         error instanceof Error && error.message === "INVALID_EXPORT"
           ? "INVALID_EXPORT"
@@ -145,6 +170,9 @@ export function Schools() {
                   >
                     Download a synthetic example
                   </Button>
+                  {preview.state === "reading" ? (
+                    <p className="muted">Reading the selected file.</p>
+                  ) : null}
                   {preview.state === "error" ? (
                     <Alert>
                       <strong>{explain(preview.code).title}.</strong>{" "}
@@ -208,6 +236,9 @@ export function Schools() {
                           (preview.removed.length > 0 && !confirmRemoval)
                         }
                         onClick={async () => {
+                          const courses = writableCourses(read.current);
+                          const ticket = read.current.generation;
+                          if (!courses) return;
                           if (shell !== "desktop") {
                             setMessage(explain("DESKTOP_ONLY").detail);
                             return;
@@ -215,12 +246,13 @@ export function Schools() {
                           const confirmed = coursesForConfirmedSave(
                             {
                               ok: true,
-                              courses: preview.courses,
+                              courses: [...courses],
                               duplicates: preview.duplicates,
                               removed: preview.removed,
                             },
                             confirmRemoval,
                           );
+                          if (read.current.generation !== ticket) return;
                           if (!confirmed.ok) {
                             setMessage(
                               "Confirm the assignments that would disappear before saving.",
@@ -230,10 +262,16 @@ export function Schools() {
                           setBusy(true);
                           const result = await saveConfirmed(confirmed.courses);
                           setBusy(false);
+                          if (read.current.generation !== ticket) return;
                           if (!result.ok) {
                             setMessage(explain(result.code).detail);
                             return;
                           }
+                          read.current = publishImportRead(
+                            read.current,
+                            ticket,
+                            null,
+                          );
                           const at = new Date().toISOString();
                           updatePrefs((current) => ({
                             ...current,
