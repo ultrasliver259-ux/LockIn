@@ -1,6 +1,6 @@
 # Provider approval record
 
-Reviewed official documentation on 2026-12-16. Daniel approved implementation of the ChatGPT route under the terms and student-safety plan. The Rust route and desktop client are available for frontend wiring and authorized testing. Google Classroom remains offline pending registration and authorized test access.
+Reviewed official documentation on 2026-12-16. Daniel approved implementation of the ChatGPT route under the terms and student-safety plan. The Rust route and desktop client are connected to the Providers panel for authorized testing. Google Classroom remains offline pending registration and authorized test access.
 
 ## #7 — Sign in with ChatGPT
 
@@ -47,4 +47,4 @@ The Rust Classroom projector consumes complete results for one authorized studen
 
 The Rust Responses decoder handles bounded HTTP SSE chunks and emits text deltas. It requires a completion event, distinguishes usage-limit and usage-unavailable failures, and treats an interrupted stream as incomplete. A future transport must handle HTTP status errors, validate content type, close on cancellation and forward events only to the initiating main webview. The decoder follows the published protocol without devkit code.
 
-The Classroom projector remains offline. Google Desktop registration and authorization for the intended test account are pending. The Responses decoder is wired to the ChatGPT route. The consent UI and an authorized end-to-end sign-in are still needed before release.
+The Classroom projector remains offline. Google Desktop registration and authorization for the intended test account are pending. The Responses decoder is wired to the ChatGPT route. The Providers panel checks eligibility and plan consent before connecting. Tutor wiring and an authorized end-to-end sign-in still need verification before release.

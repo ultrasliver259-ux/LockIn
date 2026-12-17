@@ -33,7 +33,7 @@ An empty course list, or a course with no assignments, is rejected before save. 
 - A connection probe is one `ask` with the text `Reply with the single word ready.` It spends budget. The button stays disabled in the browser.
 - Duplicate detection on import compares course ids with the saved snapshot only. The preview repeats the source-prefix rule from `importExport` and is covered by `src/model/schools.test.ts`.
 - School sources other than normalized JSON have `parser: null`. Their import buttons are disabled. The page says automatic synchronization is not available.
-- The OpenAI "Sign in with ChatGPT" region is marked under investigation. It collects no password and does not start a login.
+- The OpenAI "Sign in with ChatGPT" region uses the desktop commands in API_CONTRACTS.md. It requires eligibility and plan consent before opening the system browser. The panel exposes connection status, a model check and disconnect.
 
 ## Demonstration versus verified
 
@@ -50,7 +50,7 @@ Verified means the desktop command exists and the UI calls it as documented abov
 | Assignment estimates and class colors                         | Preferences only. Exports do not carry them.                                                                                                 |
 | Last import time                                              | Preference noted by this app after a successful import.                                                                                      |
 | Model lists                                                   | Example names typed by the person. No catalog call.                                                                                          |
-| ChatGPT account authorization                                 | Unavailable. Eligibility is still under investigation.                                                                                       |
+| ChatGPT account authorization                                 | Desktop connection UI. Mocked IPC verified. Live OpenAI sign-in still requires verification.                                                                                       |
 | Google Classroom, Infinite Campus, Jupiter Ed, automatic sync | The schools screen still imports normalized JSON only. Offline parsers are on main and are not connected to this screen. No sync is claimed. |
 
 ## Parser note for Claude
@@ -101,8 +101,6 @@ Theme, accent, class colors, target GPA, and the sample-desk flag are in `localS
 
 Please add a non-secret preference record in the local database and a read/write command. The UI will migrate the current key once and stop treating browser storage as the source of truth.
 
-### 8. Official-account credential type
+### 8. ChatGPT tutor integration
 
-Provider settings describe three authentication methods: API key, official account authorization where a provider supports it, and a local model endpoint. Only API keys and the Ollama loopback route exist in the client today.
-
-Please add a credential type that is distinct from an API key, with presence, disconnect, and no secret retrieval. Do not accept a ChatGPT password. Leave the OpenAI account method disabled until Daniel confirms official subscription eligibility. The UI panel stays marked under investigation until that command exists and the eligibility note is updated.
+The Providers panel supports ChatGPT account connection and model discovery. The tutor screen still uses the existing API-key and Ollama routes. When adding ChatGPT to the tutor, require per-request consent for the exact text and selected plan route. Use the streaming call from API_CONTRACTS.md and report incomplete replies and plan-usage errors. Keep credentials in Rust and verify a live sign-in and disconnect before release.

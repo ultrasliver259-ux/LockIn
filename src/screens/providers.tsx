@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChatGptPanel } from "./chatgpt-panel.tsx";
 import { explain, type ProviderId } from "../model/errors.ts";
 import {
   buildRoute,
@@ -472,39 +473,5 @@ export function Providers() {
         </div>
       </div>
     </>
-  );
-}
-
-function ChatGptPanel() {
-  return (
-    <section
-      className="panel stack"
-      role="region"
-      aria-label="Sign in with ChatGPT"
-    >
-      <div className="spread">
-        <h2>Sign in with ChatGPT</h2>
-        <Pill tone="warning">Under investigation</Pill>
-      </div>
-      <p>
-        Official account authorization is unavailable. Claude is checking
-        whether a ChatGPT subscription can be used without an API key. This
-        panel does not start a login, and LockIn will not ask for a ChatGPT
-        password.
-      </p>
-      <h3>What a confirmed connection would show</h3>
-      <ul>
-        <li>Account status, without a password field</li>
-        <li>Models that account is allowed to use</li>
-        <li>Usage reported for that authorization</li>
-        <li>
-          Permission to send the tutoring text you approve, and nothing else
-        </li>
-      </ul>
-      <p className="muted">
-        Current status: not connected. No account session is stored.
-      </p>
-      <Button disabled>Disconnect</Button>
-    </section>
   );
 }
