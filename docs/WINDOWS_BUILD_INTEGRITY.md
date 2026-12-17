@@ -142,12 +142,14 @@ Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' |
 - **Components:** the executable's code, data and several embedded components also received Not malware determinations.
 - **Still pending:** the original zip and the `.rodata` section showed as pending in Microsoft's results when this was recorded.
 
-**What this establishes:** Microsoft's analysts reviewed the exact CI-built file and did not classify it as malware. The leading explanation fits that verdict: a machine-learning verdict on a new, unsigned file at launch, with no malicious behavior in our code. Microsoft's result is the evidence for it. Our own analysis did not prove it.
+**What this establishes:** Microsoft classified the submitted `lockin.exe` as Not malware.
+
+**What it does not establish:** why Defender's behavior model flagged the file at launch. The verdict does not confirm any specific explanation, so **the trigger of the original detection remains unresolved.**
 
 **What it does not change:**
 - The quarantined copy stays quarantined. Nobody restores it, adds exclusions or changes Defender settings.
 - The alpha distribution hold stays until the remaining Microsoft results and the final security review are complete, and Daniel approves.
-- New unsigned builds have no reputation and can be flagged again. Code signing is the durable mitigation, and it remains Daniel's decision.
+- Each new build is a new file, so the same or another detection can occur again. Code signing remains Daniel's decision.
 
 Tracked in issue #33.
 
