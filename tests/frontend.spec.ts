@@ -200,11 +200,12 @@ test("browser preview cannot connect ChatGPT or collect a password", async ({
   ).toBeDisabled();
 });
 
-test("desktop ChatGPT connection requires consent and supports disconnect", async ({
+test("desktop ChatGPT connection requires consent and supports cancellation and disconnect", async ({
   page,
 }) => {
   await page.addInitScript(() => {
     const calls: { command: string; args: Record<string, unknown> }[] = [];
+    let cancelSignIn: (() => void) | undefined;
     const app = window as unknown as {
       isTauri: boolean;
       chatGptCalls: typeof calls;
@@ -229,10 +230,14 @@ test("desktop ChatGPT connection requires consent and supports disconnect", asyn
           case "chatgpt_status":
             return { connected: false, planUsageGranted: false };
           case "chatgpt_connect":
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
+              cancelSignIn = () => reject("CHATGPT_AUTH_CANCELLED");
               app.finishChatGptSignIn = () =>
                 resolve({ connected: true, planUsageGranted: true });
             });
+          case "chatgpt_cancel_connect":
+            cancelSignIn?.();
+            return true;
           case "chatgpt_models":
             return [{ slug: "mock-model", display_name: "Fixture model" }];
           case "chatgpt_disconnect":
@@ -253,6 +258,17 @@ test("desktop ChatGPT connection requires consent and supports disconnect", asyn
   await expect(connect).toBeDisabled();
   await panel.getByRole("checkbox", { name: /at least 13/ }).check();
   await expect(connect).toBeDisabled();
+  await panel
+    .getByRole("checkbox", { name: /authorize eligible plan usage/ })
+    .check();
+  await connect.click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Complete sign-in in your system browser.",
+  );
+  await panel.getByRole("button", { name: "Cancel sign-in" }).click();
+  await expect(panel.getByRole("status")).toContainText("Sign-in canceled");
+  await expect(connect).toBeDisabled();
+  await panel.getByRole("checkbox", { name: /at least 13/ }).check();
   await panel
     .getByRole("checkbox", { name: /authorize eligible plan usage/ })
     .check();
@@ -284,6 +300,8 @@ test("desktop ChatGPT connection requires consent and supports disconnect", asyn
   );
   expect(calls.filter((call) => call.command.startsWith("chatgpt_"))).toEqual([
     { command: "chatgpt_status", args: {} },
+    { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
+    { command: "chatgpt_cancel_connect", args: {} },
     { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
     { command: "chatgpt_models", args: {} },
     { command: "chatgpt_disconnect", args: {} },

@@ -86,6 +86,10 @@ async fn chatgpt_connect(
     chatgpt.connect(eligible_and_consented).await
 }
 #[tauri::command]
+async fn chatgpt_cancel_connect(chatgpt: State<'_, ChatGpt>) -> Result<bool> {
+    Ok(chatgpt.cancel_connect().await)
+}
+#[tauri::command]
 async fn chatgpt_status(chatgpt: State<'_, ChatGpt>) -> Result<ChatGptStatus> {
     chatgpt.status().await
 }
@@ -141,6 +145,7 @@ fn main() {
                 import_metadata,
                 replace_source,
                 chatgpt_connect,
+                chatgpt_cancel_connect,
                 chatgpt_status,
                 chatgpt_disconnect,
                 chatgpt_models,
