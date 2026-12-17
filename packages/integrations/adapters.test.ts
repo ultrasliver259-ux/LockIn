@@ -413,6 +413,20 @@ test("a later CSV table is checked: rosters and new schemas save nothing", async
   );
 });
 
+test("attendance labels are stored as clean single-line text", async () => {
+  const r = await run(
+    infiniteCampus,
+    "<!doctype html><h2>Math</h2><table><tr><th>Assignment</th><th>Score</th><th>Possible</th></tr>" +
+      "<tr><td>Quiz</td><td>8</td><td>10</td></tr></table>" +
+      "<table><tr><th>Date</th><th>Attendance</th></tr>" +
+      `<tr><td>2026-12-01</td><td>Absent\u0007 ${"x".repeat(120)}</td></tr></table>`,
+  );
+  const [a] = r.attendance;
+  assert.equal(a.status, "absent");
+  assert.ok(!/\p{Cc}/u.test(a.label));
+  assert.ok(Array.from(a.label).length <= 80);
+});
+
 test("large inferred extra credit is flagged for review", async () => {
   const r = await run(
     jupiterEd,

@@ -6,7 +6,12 @@ import {
   parseScore,
   truthy,
 } from "./fields.ts";
-import type { RawAssignment, RawCourse, Warnings } from "./normalize.ts";
+import {
+  cleanText,
+  type RawAssignment,
+  type RawCourse,
+  type Warnings,
+} from "./normalize.ts";
 import { ExportError, type AttendanceRecord } from "./report.ts";
 
 export type Field =
@@ -258,7 +263,8 @@ export function attendanceRow(
   ctx: Context,
   courseId: string | null,
 ): AttendanceRecord | null {
-  const label = cell(row, c.attendance);
+  // Labels are stored, so strip control and invisible characters first.
+  const label = cleanText(cell(row, c.attendance), 80);
   if (!label) return null;
   const date = parseDate(cell(row, c.date), ctx.now) ?? null;
   const l = label.toLowerCase();
@@ -272,7 +278,7 @@ export function attendanceRow(
           ? "excused"
           : "other";
   const excused = /unexcused/.test(l) ? false : /excus/.test(l) ? true : null;
-  return { courseId, date, status, excused, label: label.slice(0, 80) };
+  return { courseId, date, status, excused, label };
 }
 
 export const MAX_ROWS = 20000;
