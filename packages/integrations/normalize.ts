@@ -115,10 +115,32 @@ export function buildCourses(
   for (const [id, raw] of merged) {
     const course = buildCourse(id, raw, warnings);
     // Saving an empty snapshot would erase a previously imported course.
-    if (course.assignments.length) courses.push(course);
-    else warnings.add("EMPTY_COURSE_SKIPPED", course.title);
+    if (course.assignments.length) {
+      flagLargeBonus(course, warnings);
+      courses.push(course);
+    } else warnings.add("EMPTY_COURSE_SKIPPED", course.title);
   }
   return courses;
+}
+
+/** Extra credit is inferred from flags, titles and zero denominators. When
+ * the bonus in a category exceeds a quarter of its graded points, each bonus
+ * item is flagged so the preview can ask the student to check it. */
+function flagLargeBonus(course: Course, warnings: Warnings) {
+  const bonus = new Map<string, number>();
+  const graded = new Map<string, number>();
+  for (const a of course.assignments) {
+    if (a.status === "bonus")
+      bonus.set(a.category, (bonus.get(a.category) ?? 0) + (a.earned ?? 0));
+    else if (a.status === "graded")
+      graded.set(a.category, (graded.get(a.category) ?? 0) + a.possible);
+  }
+  for (const a of course.assignments) {
+    if (a.status !== "bonus") continue;
+    const b = bonus.get(a.category) ?? 0;
+    if (b > 0 && b > 0.25 * (graded.get(a.category) ?? 0))
+      warnings.add("LARGE_BONUS", course.title, a.title);
+  }
 }
 
 function buildCourse(id: string, raw: RawCourse, warnings: Warnings): Course {

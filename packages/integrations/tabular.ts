@@ -126,6 +126,11 @@ export function hasIdentity(row: string[], cols: Columns) {
   );
 }
 
+/** Number of cells that are person-identifying header names. */
+export function identityCells(row: string[]) {
+  return row.filter((c) => IDENTITY.test(key(c)) || key(c) === "name").length;
+}
+
 export function assertNotRoster(row: string[], cols: Columns) {
   if (hasIdentity(row, cols)) throw new ExportError("MULTIPLE_STUDENTS");
 }

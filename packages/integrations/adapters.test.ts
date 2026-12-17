@@ -387,6 +387,43 @@ test("roster-like tables are refused and never saved", async () => {
   );
 });
 
+test("a later CSV table is checked: rosters and new schemas save nothing", async () => {
+  const roster =
+    "Course,Assignment,Score,Possible\nMath,Quiz,8,10\n\n" +
+    "Student,Assignment,Score,Possible\nSynthetic A,Quiz,9,10\nSynthetic B,Quiz,6,10\n";
+  const nameRoster =
+    "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nName,Assignment,Score\nSynthetic A,Quiz,9\n";
+  const otherSchema =
+    "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nAssignment,Course,Possible,Score\nQuiz 2,Math,10,9\n";
+  for (const adapter of [googleClassroom, infiniteCampus, jupiterEd]) {
+    await zeroSaves(adapter, roster, "MULTIPLE_STUDENTS");
+    await zeroSaves(adapter, nameRoster, "MULTIPLE_STUDENTS");
+    await zeroSaves(adapter, otherSchema, "AMBIGUOUS_RECORDS");
+  }
+  // An exact repeat of the header is dropped, and identity words in data
+  // cells are not mistaken for a header.
+  const r = await run(
+    jupiterEd,
+    "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nCourse,Assignment,Score,Possible\n" +
+      "Math,Student,9,10\nMath,Name,,\n",
+  );
+  assert.deepEqual(
+    r.courses.flatMap((c) => c.assignments.map((a) => a.title)),
+    ["Quiz", "Student"],
+  );
+});
+
+test("large inferred extra credit is flagged for review", async () => {
+  const r = await run(
+    jupiterEd,
+    "course,assignment,score,possible\nM,Quiz,8,10\nM,EC project,90,\n",
+  );
+  assert.deepEqual(
+    r.warnings.filter((w) => w.code === "LARGE_BONUS").map((w) => w.item),
+    ["EC project"],
+  );
+});
+
 test("a contact table without scores is skipped, not imported", async () => {
   const html =
     "<html><h2>Math</h2><table><tr><th>Teacher</th><th>Email</th></tr><tr><td>T</td><td>t@example.org</td></tr></table>" +

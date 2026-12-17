@@ -23,6 +23,7 @@ import {
   mapHeader,
   assertNotRoster,
   hasIdentity,
+  identityCells,
   MAX_ROWS,
   rowToAssignment,
   tableToCourses,
@@ -70,15 +71,46 @@ export async function analyzeCsv(
   for (const r of rows.slice(0, Math.max(headerAt, 0) + 1))
     assertNotRoster(r, mapHeader(r));
   if (headerAt < 0) throw new ExportError("MISSING_COLUMNS");
+  if (rows.length - headerAt - 1 > MAX_ROWS) throw new ExportError("TOO_LARGE");
   const cols = mapHeader(rows[headerAt]);
+  const data = laterRows(rows, headerAt);
   const warnings = new Warnings();
-  const raws = await tableToCourses(rows.slice(headerAt + 1), cols, {
+  const raws = await tableToCourses(data, cols, {
     course: defaultCourse,
     now: opts.now ?? Date.now(),
     warnings,
     signal: opts.signal,
   });
   return finish(source, "csv", raws, warnings, opts);
+}
+
+const headerKey = (r: string[]) =>
+  JSON.stringify(r.map((c) => c.trim().toLowerCase()).filter(Boolean));
+
+/** A row is header-like when at least two whole cells are known header
+ * names (gradebook fields or person identifiers) and no cell is numeric.
+ * Single words inside data cells never count. */
+function isHeaderLike(r: string[]) {
+  const named = Object.keys(mapHeader(r)).length + identityCells(r);
+  return named >= 2 && !r.some((c) => parseNumber(c) !== null);
+}
+
+/** Returns the data rows after the header. A CSV holds one table: a later
+ * header that names a person means a roster, and any other new header
+ * would be misread with the first column mapping, so both reject the file.
+ * An exact repeat of the first header (pasted twice) is dropped. */
+function laterRows(rows: string[][], headerAt: number) {
+  const first = headerKey(rows[headerAt]);
+  const out: string[][] = [];
+  for (const r of rows.slice(headerAt + 1)) {
+    if (isHeaderLike(r)) {
+      assertNotRoster(r, mapHeader(r));
+      if (headerKey(r) !== first) throw new ExportError("AMBIGUOUS_RECORDS");
+      continue;
+    }
+    out.push(r);
+  }
+  return out;
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));

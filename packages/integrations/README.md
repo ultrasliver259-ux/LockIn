@@ -36,8 +36,8 @@ const saved = await desktop.importFile(file, adapter, signal);
 
 - `adapter.parse(text, signal)` implements `ExportParser`. It returns only courses, so `desktop.importFile` works unchanged.
 - `adapter.analyze(text, { signal, now? })` returns an `ImportReport`: `source`, `format`, `parsedAt`, `exportedAt`, `courses`, `attendance` and `warnings`. Use it for the preview screen.
-- Rejections are `ExportError` with message `INVALID_EXPORT`, so `errorCode()` already maps them. `error.reason` gives detail: `UNSUPPORTED_FORMAT`, `MALFORMED_JSON`, `MALFORMED_CSV`, `MISSING_COLUMNS`, `MULTIPLE_STUDENTS`, `AMBIGUOUS_RECORDS`, `NO_COURSES` or `TOO_LARGE`. Cancellation rejects with `AbortError`. Parsing yields to the event loop between tables and every 1,000 rows, so a cancel is seen within one chunk. Files are capped at 5 MiB and 20,000 table rows.
-- **Overwrite rule.** A save replaces each imported course's whole snapshot. Courses with no usable rows are never emitted (`EMPTY_COURSE_SKIPPED`), and a file with no usable course is rejected (`NO_COURSES`), so a malformed re-import cannot erase a saved course. A _partial_ export still replaces the matching course. The preview must show the warnings and ask the student to confirm the overwrite.
+- Rejections are `ExportError` with message `INVALID_EXPORT`, so `errorCode()` already maps them. `error.reason` gives detail: `UNSUPPORTED_FORMAT`, `MALFORMED_JSON`, `MALFORMED_CSV`, `MISSING_COLUMNS`, `MULTIPLE_STUDENTS`, `AMBIGUOUS_RECORDS`, `NO_COURSES` or `TOO_LARGE`. Cancellation rejects with `AbortError`. Parsing yields to the event loop between tables and every 1,000 rows, so a cancel is seen within one chunk. Files are capped at 5 MiB and 20,000 table rows. A CSV must have one table. A later header row that names a person is rejected with `MULTIPLE_STUDENTS`. Any other later header that differs from the first is rejected with `AMBIGUOUS_RECORDS`. An exact repeat of the first header is skipped.
+- **Overwrite rule.** A save replaces each imported course's whole snapshot. Courses with no usable rows are never emitted (`EMPTY_COURSE_SKIPPED`), and a file with no usable course is rejected (`NO_COURSES`), so a malformed re-import cannot erase a saved course. A _partial_ export still replaces the matching course. The preview must show the warnings, list the saved assignments that the import would remove, and ask the student to confirm the overwrite. Per-source replacement must stay off for any import that has skip warnings. Exports with no owner field cannot prove whose grades they are, so the preview must keep its confirmation step.
 - **Render preview text as inert text.** Course headings, titles and attendance labels come from the file and can identify people or carry injected instructions. Never insert them as HTML.
 - `detectAdapter` only suggests an adapter, and only on clear markers: the Classroom JSON shape, or a portal host or title in a saved page. It returns `null` for CSV files.
 
@@ -45,21 +45,22 @@ const saved = await desktop.importFile(file, adapter, signal);
 
 Every warning names the course and, where relevant, the item. Show them in the preview.
 
-| Code                   | Meaning                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `EXCUSED_SKIPPED`      | Excused or exempt work was left out, the same as excluding it from the grade.                |
-| `UNGRADED_SKIPPED`     | Work with no point value, in a 0 % category, returned without a grade or not published.      |
-| `NON_NUMERIC_SCORE`    | A letter or other non-numeric score. The item is imported as pending.                        |
-| `PERCENT_SCORE`        | A percentage with no point value. It is imported as points out of 100.                       |
-| `UNKNOWN_DATE`         | A due date was present but not understood. It is imported as undated.                        |
-| `DUPLICATE_MERGED`     | An identical row appeared twice. One copy was kept.                                          |
-| `ID_COLLISION`         | Two different items had the same identity. The second gets a `~2` suffix.                    |
-| `WEIGHTS_INCOMPLETE`   | Some categories had weights and others had none. The course falls back to total points.      |
-| `CREDITS_DEFAULTED`    | The export has no credit value. 1 was used. Let the student edit it.                         |
-| `TEXT_TRUNCATED`       | A title was longer than 200 characters.                                                      |
-| `UNKNOWN_POSSIBLE`     | A score or open item had no point value. It was skipped; LockIn never guesses a denominator. |
-| `NATIVE_ID_CONFLICT`   | Two different rows claimed one platform ID. The first was kept so nothing is double counted. |
-| `EMPTY_COURSE_SKIPPED` | A course had no usable rows and was left out, so its saved snapshot is untouched.            |
+| Code                   | Meaning                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `EXCUSED_SKIPPED`      | Excused or exempt work was left out, the same as excluding it from the grade.                                                 |
+| `UNGRADED_SKIPPED`     | Work with no point value, in a 0 % category, returned without a grade or not published.                                       |
+| `NON_NUMERIC_SCORE`    | A letter or other non-numeric score. The item is imported as pending.                                                         |
+| `PERCENT_SCORE`        | A percentage with no point value. It is imported as points out of 100.                                                        |
+| `UNKNOWN_DATE`         | A due date was present but not understood. It is imported as undated.                                                         |
+| `DUPLICATE_MERGED`     | An identical row appeared twice. One copy was kept.                                                                           |
+| `ID_COLLISION`         | Two different items had the same identity. The second gets a `~2` suffix.                                                     |
+| `WEIGHTS_INCOMPLETE`   | Some categories had weights and others had none. The course falls back to total points.                                       |
+| `CREDITS_DEFAULTED`    | The export has no credit value. 1 was used. Let the student edit it.                                                          |
+| `TEXT_TRUNCATED`       | A title was longer than 200 characters.                                                                                       |
+| `UNKNOWN_POSSIBLE`     | A score or open item had no point value. It was skipped; LockIn never guesses a denominator.                                  |
+| `NATIVE_ID_CONFLICT`   | Two different rows claimed one platform ID. The first was kept so nothing is double counted.                                  |
+| `EMPTY_COURSE_SKIPPED` | A course had no usable rows and was left out, so its saved snapshot is untouched.                                             |
+| `LARGE_BONUS`          | Extra credit in a category is more than a quarter of its graded points. Ask the student to confirm it is really extra credit. |
 
 ## Normalization rules
 

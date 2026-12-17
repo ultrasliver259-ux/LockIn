@@ -34,7 +34,8 @@ export type WarningCode =
   | "TEXT_TRUNCATED"
   | "UNKNOWN_POSSIBLE"
   | "NATIVE_ID_CONFLICT"
-  | "EMPTY_COURSE_SKIPPED";
+  | "EMPTY_COURSE_SKIPPED"
+  | "LARGE_BONUS";
 
 export interface ImportWarning {
   code: WarningCode;
