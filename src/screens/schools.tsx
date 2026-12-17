@@ -1,0 +1,218 @@
+import { useState } from "react";
+import { normalizedJson } from "@lockin/core";
+import { explain } from "../model/errors.ts";
+import { checkParsed, sampleExport, schoolSources } from "../model/schools.ts";
+import { useSession } from "../session.tsx";
+import { Alert, Button, PageTitle, Pill } from "../ui/primitives.tsx";
+
+type Preview =
+  | { state: "idle" }
+  | { state: "error"; code: string }
+  | {
+      state: "ready";
+      file: File;
+      titles: { id: string; title: string; count: number }[];
+      duplicates: string[];
+    };
+
+export function Schools() {
+  const { saved, prefs, updatePrefs, shell, importSaved } = useSession();
+  const [authorized, setAuthorized] = useState(false);
+  const [preview, setPreview] = useState<Preview>({ state: "idle" });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function inspect(file: File) {
+    setMessage(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setPreview({ state: "error", code: "EXPORT_TOO_LARGE" });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = await normalizedJson.parse(
+        text,
+        new AbortController().signal,
+      );
+      const checked = checkParsed(parsed, "json", saved);
+      if (!checked.ok) {
+        setPreview({ state: "error", code: checked.code });
+        return;
+      }
+      setPreview({
+        state: "ready",
+        file,
+        duplicates: checked.duplicates,
+        titles: checked.courses.map((course) => ({
+          id: course.id,
+          title: course.title,
+          count: course.assignments.length,
+        })),
+      });
+    } catch (error) {
+      const code =
+        error instanceof Error && error.message === "INVALID_EXPORT"
+          ? "INVALID_EXPORT"
+          : "INVALID_EXPORT";
+      setPreview({ state: "error", code });
+    }
+  }
+
+  return (
+    <>
+      <PageTitle
+        title="School connections"
+        lede="Automatic synchronization is not available. This build imports only a file you choose. Claude is adding school-specific parsers."
+      />
+      <div className="stack">
+        {message ? <Alert>{message}</Alert> : null}
+        {schoolSources.map((source) => {
+          const noted = prefs.lastImportAt[source.id];
+          return (
+            <article
+              key={source.id}
+              className="panel stack"
+              aria-labelledby={`school-${source.id}`}
+            >
+              <div className="spread">
+                <h2 id={`school-${source.id}`}>{source.title}</h2>
+                <Pill tone={source.parser ? "ok" : "warning"}>
+                  {source.parser
+                    ? "File import ready"
+                    : "Parser not in this build"}
+                </Pill>
+              </div>
+              <p>{source.detail}</p>
+              <p className="muted">Source id: {source.id}</p>
+              <p className="muted">
+                Transport: authorized file only. No school login and no
+                background sync.
+              </p>
+              <p className="muted">
+                Last successful save noted by this app:{" "}
+                {noted ? new Date(noted).toLocaleString() : "None"}. The
+                database does not store an import log.
+              </p>
+              {source.parser ? (
+                <div className="stack">
+                  <label className="cluster">
+                    <input
+                      type="checkbox"
+                      checked={authorized}
+                      onChange={(event) => setAuthorized(event.target.checked)}
+                    />
+                    I am allowed to import this export, and it contains only
+                    data I intend to store on this device.
+                  </label>
+                  <label className="field">
+                    Normalized JSON file
+                    <input
+                      aria-label="Normalized JSON file"
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void inspect(file);
+                      }}
+                    />
+                  </label>
+                  <Button
+                    onClick={() => {
+                      const blob = new Blob(
+                        [JSON.stringify(sampleExport, null, 2)],
+                        {
+                          type: "application/json",
+                        },
+                      );
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = "lockin-sample.json";
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    Download a synthetic example
+                  </Button>
+                  {preview.state === "error" ? (
+                    <Alert>
+                      <strong>{explain(preview.code).title}.</strong>{" "}
+                      {explain(preview.code).detail}
+                    </Alert>
+                  ) : null}
+                  {preview.state === "ready" ? (
+                    <div className="stack">
+                      <h3>Import preview</h3>
+                      <ul>
+                        {preview.titles.map((course) => (
+                          <li key={course.id}>
+                            {course.title} · {course.id} · {course.count}{" "}
+                            assignments
+                          </li>
+                        ))}
+                      </ul>
+                      <p>
+                        {preview.duplicates.length
+                          ? `These saved ids will be replaced: ${preview.duplicates.join(", ")}.`
+                          : "No saved course uses these ids."}
+                      </p>
+                      <p>
+                        Compared with courses saved on this device, not the
+                        sample desk.
+                      </p>
+                      <p>
+                        Saving replaces matching course ids and leaves other
+                        courses in place.
+                      </p>
+                      <Button
+                        variant="primary"
+                        disabled={!authorized || shell !== "desktop" || busy}
+                        onClick={async () => {
+                          if (shell !== "desktop") {
+                            setMessage(explain("DESKTOP_ONLY").detail);
+                            return;
+                          }
+                          setBusy(true);
+                          const result = await importSaved(
+                            preview.file,
+                            normalizedJson,
+                            new AbortController().signal,
+                          );
+                          setBusy(false);
+                          if (!result.ok) {
+                            setMessage(explain(result.code).detail);
+                            return;
+                          }
+                          const at = new Date().toISOString();
+                          updatePrefs((current) => ({
+                            ...current,
+                            desk: "saved",
+                            lastImportAt: { ...current.lastImportAt, json: at },
+                          }));
+                          setMessage(
+                            `Saved ${result.value} course${result.value === 1 ? "" : "s"}.`,
+                          );
+                        }}
+                      >
+                        Save import
+                      </Button>
+                      {shell !== "desktop" ? (
+                        <p className="muted">
+                          Saving is part of the desktop app. This preview was
+                          not stored.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <Button disabled>Import file</Button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}

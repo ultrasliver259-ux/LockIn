@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { explain } from "./errors.ts";
+import {
+  buildRoute,
+  dollarsToMicros,
+  endpointProblem,
+  microsToDollarInput,
+  validateSettings,
+} from "./providers.ts";
+
+test("custom endpoints reject secrets in the URL", () => {
+  assert.equal(
+    endpointProblem("custom", "https://example.com/v1/chat/completions"),
+    null,
+  );
+  assert.match(
+    endpointProblem("custom", "http://127.0.0.1:11434/v1/chat/completions") ??
+      "",
+    /HTTPS/,
+  );
+  assert.match(
+    endpointProblem("custom", "https://user:secret@example.com/chat") ?? "",
+    /password/,
+  );
+  assert.match(
+    endpointProblem("custom", "https://example.com/chat?key=sk-test") ?? "",
+    /query/,
+  );
+  assert.match(
+    endpointProblem("openai", "https://example.com") ?? "",
+    /custom/,
+  );
+  const route = buildRoute("ollama", "");
+  assert.equal(route.ok && route.route.provider, "ollama");
+  assert.equal(buildRoute("custom", "https://example.com/chat?x=1").ok, false);
+});
+
+test("money conversion stays in integer microdollars", () => {
+  assert.equal(dollarsToMicros("1.5"), 1_500_000);
+  assert.equal(dollarsToMicros("0.000003"), 3);
+  assert.equal(dollarsToMicros("1.2345678"), null);
+  assert.equal(dollarsToMicros("sk-1"), null);
+  assert.equal(microsToDollarInput(1_500_000), "1.5");
+  assert.match(
+    validateSettings({
+      provider: "openai",
+      model: "gpt",
+      rate: 0,
+      limit: 10,
+    }) ?? "",
+    /zero/,
+  );
+  assert.equal(
+    validateSettings({ provider: "ollama", model: "llama", rate: 0, limit: 0 }),
+    null,
+  );
+});
+
+test("provider errors stay generic and do not echo keys", () => {
+  const uncertain = explain("PROVIDER_UNCONFIRMED", "openai");
+  assert.match(uncertain.detail, /reservation/i);
+  assert.match(explain("PROVIDER_REJECTED", "anthropic").detail, /x-api-key/);
+  assert.match(explain("DESKTOP_ONLY").detail, /desktop/i);
+  assert.equal(JSON.stringify(explain("IPC_FAILURE")).includes("sk-"), false);
+});

@@ -1,9 +1,15 @@
-import { test, expect } from "@playwright/test";
-test("demo shows projected grade without changing original", async ({
-  page,
-}) => {
+import { expect, test } from "@playwright/test";
+
+async function useSample(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await expect(page.locator("article").first()).toContainText("Graphing lines");
-  await page.getByRole("slider").press("End");
+  await page.getByRole("button", { name: "Use the sample desk" }).click();
+}
+
+test("sample algebra projection still reaches 91", async ({ page }) => {
+  await useSample(page);
+  await page.goto("/#/gradebook");
+  await page
+    .getByRole("slider", { name: "Hypothetical score for Graphing lines" })
+    .press("End");
   await expect(page.locator("output")).toContainText("51% → 91.0%");
 });

@@ -1,0 +1,172 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+async function useSample(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Use the sample desk" }).click();
+}
+
+test("appearance, palette, and navigation stay reachable", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch appearance" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Use the sample desk" }).click();
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }),
+  ).toHaveAttribute("data-collapsed", "true");
+  await expect(page.getByRole("link", { name: "Assignments" })).toBeVisible();
+  await page.keyboard.press("Control+K");
+  await page.getByLabel("Search commands").fill("grade");
+  await page.getByRole("option", { name: /Gradebook/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Gradebook", level: 1 }),
+  ).toBeVisible();
+});
+
+test("assignment filters separate missing work and extra credit", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/assignments");
+  await page.getByRole("button", { name: "Missing", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Graphing lines" }),
+  ).toBeVisible();
+  await page.getByLabel("Class").selectOption({ label: "Biology" });
+  await expect(
+    page.getByRole("heading", { name: "Enzyme worksheet" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Graphing lines" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Extra credit" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Science fair reflection" }),
+  ).toBeVisible();
+});
+
+test("school sync stays unavailable and JSON can be previewed", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/schools");
+  await expect(
+    page.getByText("Automatic synchronization is not available"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Import file" }).first(),
+  ).toBeDisabled();
+  await page.getByLabel("Normalized JSON file").setInputFiles({
+    name: "courses.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          id: "json:sample",
+          title: "Sample course",
+          credits: 1,
+          weights: { work: 1 },
+          assignments: [
+            {
+              id: "task",
+              title: "Sample task",
+              category: "work",
+              due: null,
+              possible: 10,
+              status: "pending",
+            },
+          ],
+        },
+      ]),
+    ),
+  });
+  await expect(page.getByText("No saved course uses these ids.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save import" }),
+  ).toBeDisabled();
+  await page.getByLabel("Normalized JSON file").setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{"),
+  });
+  await expect(page.getByRole("alert").last()).toContainText(
+    "could not be parsed",
+  );
+});
+
+test("ChatGPT sign-in is marked unavailable and does not collect a password", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/providers");
+  const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
+  await expect(panel).toContainText("Under investigation");
+  await expect(panel).toContainText("will not ask for a ChatGPT password");
+  await expect(panel.locator("input[type=password]")).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Disconnect" }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("API key")).toHaveAttribute("type", "password");
+  await expect(page.getByLabel("API key")).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "Send a connection probe" }),
+  ).toBeDisabled();
+});
+
+test("tutor blocks uncertain requests and keeps flashcards local", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/tutor");
+  await expect(
+    page.getByText("Usage is recorded in the desktop app"),
+  ).toBeVisible();
+  await page.getByLabel("Request").fill("Explain slope with a hint.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Uncertain");
+  await page.getByRole("radio", { name: "Not an active assessment" }).check();
+  await page.getByRole("checkbox", { name: /Send only the text/ }).check();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("desktop app");
+  await page.getByLabel("Front").fill("What is a slope?");
+  await page.getByLabel("Back").fill("Rise over run.");
+  await page.getByRole("button", { name: "Add flashcard" }).click();
+  await expect(page.getByText("What is a slope?")).toBeVisible();
+});
+
+test("empty desk and reduced motion are explicit", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect
+    .poll(() =>
+      page
+        .locator("html")
+        .evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--motion").trim(),
+        ),
+    )
+    .toBe("0ms");
+  await page.getByRole("button", { name: "Start with an empty desk" }).click();
+  await expect(page.getByText("No courses are loaded")).toBeVisible();
+});
+
+test("main screens meet serious accessibility checks", async ({ page }) => {
+  await useSample(page);
+  for (const hash of [
+    "#/dashboard",
+    "#/assignments",
+    "#/gradebook",
+    "#/tutor",
+    "#/providers",
+    "#/schools",
+  ]) {
+    await page.goto(`/${hash}`);
+    const results = await new AxeBuilder({ page }).analyze();
+    const serious = results.violations.filter(
+      (violation) =>
+        violation.impact === "serious" || violation.impact === "critical",
+    );
+    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+  }
+});
