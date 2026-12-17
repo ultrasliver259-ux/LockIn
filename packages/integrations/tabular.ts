@@ -193,10 +193,24 @@ export interface Context {
 const cell = (row: string[], i: number | undefined) =>
   i === undefined ? "" : (row[i] ?? "").trim();
 
-// Status text that says the student handed the work in.
-const TURNED_IN = /\b(?:turned in|handed in|submitted)\b/i;
-const NOT_TURNED_IN =
-  /\b(?:not|never|un)[\s-]*(?:yet[\s-]+)?(?:turned in|handed in|submitted)\b/i;
+// Status labels that state the student handed the work in. Only a whole
+// label counts ("Submitted", "Turned in late"), so instructions such as
+// "To be submitted" or "Must be turned in" stay pending.
+const TURNED_IN_LABEL =
+  /^(?:late\s+)?(?:turned in|handed in|submitted)(?:\s+(?:late|on time))?$/;
+
+function saysTurnedIn(status: string) {
+  return status
+    .toLowerCase()
+    .split(/[,;/|]/)
+    .map((s) =>
+      s
+        .replace(/[^a-z ]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .some((s) => TURNED_IN_LABEL.test(s));
+}
 
 export function rowToAssignment(
   row: string[],
@@ -259,11 +273,7 @@ export function rowToAssignment(
   if (flagMissing || score.kind === "missing")
     return { ...base, status: "missing", possible };
   if (earned !== null) return { ...base, status: "graded", earned, possible };
-  if (
-    score.kind !== "other" &&
-    TURNED_IN.test(statusText) &&
-    !NOT_TURNED_IN.test(statusText)
-  )
+  if (score.kind !== "other" && saysTurnedIn(statusText))
     return { ...base, status: "submitted", possible };
   return { ...base, status: "pending", possible };
 }
