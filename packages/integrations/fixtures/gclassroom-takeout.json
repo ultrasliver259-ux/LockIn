@@ -39,6 +39,7 @@
       "courseWork": {
         "id": "cw-bonus",
         "title": "Science fair visit",
+        "maxPoints": 0,
         "submissions": [{ "state": "RETURNED", "assignedGrade": 3 }]
       }
     },

@@ -22,6 +22,7 @@ export { API_BUNDLE_KIND } from "./google-classroom.ts";
 export {
   ExportError,
   MAX_EXPORT_CHARS,
+  readExportFile,
   type AttendanceRecord,
   type ExportFailure,
   type ImportReport,

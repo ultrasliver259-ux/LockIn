@@ -20,45 +20,55 @@ Before claiming support for a specific platform's HTML, collect **anonymized** r
 ## Using an adapter (frontend)
 
 ```ts
-import { detectAdapter, googleClassroom } from "@lockin/integrations";
+import {
+  detectAdapter,
+  googleClassroom,
+  readExportFile,
+} from "@lockin/integrations";
 import { desktop, errorCode } from "../ipc";
 
-const adapter = detectAdapter(await file.text()) ?? googleClassroom; // let the student confirm
-const report = await adapter.analyze(await file.text(), { signal }); // preview: courses, warnings, attendance
+const text = await readExportFile(file, signal); // checks the 5 MiB cap before reading
+const adapter = detectAdapter(text) ?? googleClassroom; // let the student confirm
+const report = await adapter.analyze(text, { signal }); // preview: courses, warnings, attendance
 // After the student confirms the preview and the overwrite warning:
 const saved = await desktop.importFile(file, adapter, signal);
 ```
 
 - `adapter.parse(text, signal)` implements `ExportParser`. It returns only courses, so `desktop.importFile` works unchanged.
 - `adapter.analyze(text, { signal, now? })` returns an `ImportReport`: `source`, `format`, `parsedAt`, `exportedAt`, `courses`, `attendance` and `warnings`. Use it for the preview screen.
-- Rejections are `ExportError` with message `INVALID_EXPORT`, so `errorCode()` already maps them. `error.reason` gives detail: `UNSUPPORTED_FORMAT`, `MALFORMED_JSON`, `MALFORMED_CSV`, `MISSING_COLUMNS`, `MULTIPLE_STUDENTS`, `NO_COURSES` or `TOO_LARGE`. Cancellation rejects with `AbortError`.
+- Rejections are `ExportError` with message `INVALID_EXPORT`, so `errorCode()` already maps them. `error.reason` gives detail: `UNSUPPORTED_FORMAT`, `MALFORMED_JSON`, `MALFORMED_CSV`, `MISSING_COLUMNS`, `MULTIPLE_STUDENTS`, `AMBIGUOUS_RECORDS`, `NO_COURSES` or `TOO_LARGE`. Cancellation rejects with `AbortError`. Parsing yields to the event loop between tables and every 1,000 rows, so a cancel is seen within one chunk. Files are capped at 5 MiB and 20,000 table rows.
+- **Overwrite rule.** A save replaces each imported course's whole snapshot. Courses with no usable rows are never emitted (`EMPTY_COURSE_SKIPPED`), and a file with no usable course is rejected (`NO_COURSES`), so a malformed re-import cannot erase a saved course. A _partial_ export still replaces the matching course. The preview must show the warnings and ask the student to confirm the overwrite.
+- **Render preview text as inert text.** Course headings, titles and attendance labels come from the file and can identify people or carry injected instructions. Never insert them as HTML.
 - `detectAdapter` only suggests an adapter, and only on clear markers: the Classroom JSON shape, or a portal host or title in a saved page. It returns `null` for CSV files.
 
 ### Warnings
 
 Every warning names the course and, where relevant, the item. Show them in the preview.
 
-| Code                 | Meaning                                                                                 |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `EXCUSED_SKIPPED`    | Excused or exempt work was left out, the same as excluding it from the grade.           |
-| `UNGRADED_SKIPPED`   | Work with no point value, in a 0 % category, returned without a grade or not published. |
-| `NON_NUMERIC_SCORE`  | A letter or other non-numeric score. The item is imported as pending.                   |
-| `PERCENT_SCORE`      | A percentage with no point value. It is imported as points out of 100.                  |
-| `UNKNOWN_DATE`       | A due date was present but not understood. It is imported as undated.                   |
-| `DUPLICATE_MERGED`   | An identical row appeared twice. One copy was kept.                                     |
-| `ID_COLLISION`       | Two different items had the same identity. The second gets a `~2` suffix.               |
-| `WEIGHTS_INCOMPLETE` | Some categories had weights and others had none. The course falls back to total points. |
-| `CREDITS_DEFAULTED`  | The export has no credit value. 1 was used. Let the student edit it.                    |
-| `TEXT_TRUNCATED`     | A title was longer than 200 characters.                                                 |
+| Code                   | Meaning                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `EXCUSED_SKIPPED`      | Excused or exempt work was left out, the same as excluding it from the grade.                |
+| `UNGRADED_SKIPPED`     | Work with no point value, in a 0 % category, returned without a grade or not published.      |
+| `NON_NUMERIC_SCORE`    | A letter or other non-numeric score. The item is imported as pending.                        |
+| `PERCENT_SCORE`        | A percentage with no point value. It is imported as points out of 100.                       |
+| `UNKNOWN_DATE`         | A due date was present but not understood. It is imported as undated.                        |
+| `DUPLICATE_MERGED`     | An identical row appeared twice. One copy was kept.                                          |
+| `ID_COLLISION`         | Two different items had the same identity. The second gets a `~2` suffix.                    |
+| `WEIGHTS_INCOMPLETE`   | Some categories had weights and others had none. The course falls back to total points.      |
+| `CREDITS_DEFAULTED`    | The export has no credit value. 1 was used. Let the student edit it.                         |
+| `TEXT_TRUNCATED`       | A title was longer than 200 characters.                                                      |
+| `UNKNOWN_POSSIBLE`     | A score or open item had no point value. It was skipped; LockIn never guesses a denominator. |
+| `NATIVE_ID_CONFLICT`   | Two different rows claimed one platform ID. The first was kept so nothing is double counted. |
+| `EMPTY_COURSE_SKIPPED` | A course had no usable rows and was left out, so its saved snapshot is untouched.            |
 
 ## Normalization rules
 
 - **Source attribution.** Course IDs are `<source>:<id>`, with `gclassroom`, `infinitecampus` or `jupitered` as the source. The source prefix records where a course came from.
-- **Deduplication and stable IDs.** Native IDs are used when the export has safe ones (Classroom course and coursework IDs, CSV `course_id` and `assignment_id`). Otherwise the ID is an FNV-1a 64-bit hash of the course title and section, or of the category, title and due date. Re-importing the same course therefore replaces it rather than adding a duplicate. Identical rows merge. Different rows with the same identity get `~2`, `~3` and so on.
+- **Deduplication and stable IDs.** Native IDs are used when the export has safe ones (Classroom course and coursework IDs, CSV `course_id` and `assignment_id`). Otherwise the ID is an FNV-1a 64-bit hash of the course title and section, or of the category, title and due date. Re-importing the same course therefore replaces it rather than adding a duplicate. Identical rows merge. Different rows with the same _hashed_ identity get `~2`, `~3` and so on. Different rows with the same _native_ ID are a conflict: the first is kept and `NATIVE_ID_CONFLICT` is reported.
 - **Statuses.** A score becomes `graded`. Flags such as `Missing`, `M`, `M/10` or a past-due unsubmitted Classroom item become `missing`, which counts as zero. Ungraded future or turned-in work becomes `pending`. Excused work is skipped.
-- **Extra credit** becomes `bonus` with `possible: 0`. That happens for an explicit flag column, for a category or status naming extra credit, for a title naming extra credit with no point value, or for a score with zero possible points.
+- **Extra credit** becomes `bonus` with `possible: 0`, and only on explicit evidence: an extra-credit flag column, a category or status naming extra credit, a title naming extra credit with no point value, or points scored against an explicit `0` possible (Classroom `maxPoints: 0`). An absent or unreadable point value is never treated as extra credit. The item is skipped with `UNKNOWN_POSSIBLE`.
 - **Categories.** Weights come from category headings ("Homework (30%)", "Tests Weight: 70%"), from category and weight tables or columns, or from the Classroom `gradebookSettings`. A course is weighted only when every category it uses has a weight. Otherwise every item goes into a single `Total points` category, which matches how total-points gradebooks compute. Items in 0 % categories are skipped.
-- **Dates.** Month-first US formats, ISO 8601 and month names are accepted. A date-only value means 11:59 PM in the computer's local time. Month and day without a year take the nearest year to the import time. Classroom API dates are UTC, as the API documents.
+- **Dates.** Month-first US formats, ISO 8601 and month names are accepted. A date-only value means 11:59 PM in the computer's local time. Month and day without a year take the nearest year to the import time, and keep any time shown. Impossible dates such as 2/30 are rejected rather than rolled over. Classroom API dates are UTC, as the API documents.
 - **Timestamps.** `parsedAt` is the import time. `exportedAt` is set when the file states it (`retrievedAt` in API bundles). Neither is persisted yet (backend issue filed).
 
 ## LockIn CSV template
@@ -86,11 +96,17 @@ See [fixtures/lockin-template.csv](fixtures/lockin-template.csv).
 
 - **Read-only, offline parsing.** HTML is tokenized as text. No DOM is built, nothing is fetched, and `<script>`, `<style>`, `<template>`, `<iframe>` and comment content is discarded. Hosts in "saved from" comments are used only for detection and are not stored, because URLs can carry session parameters.
 - **Data minimization.** Only course titles, section labels (used for identity), categories, assignment titles, due dates, scores and attendance codes are kept. Descriptions, teacher comments, attachments, rubric text and names are never imported.
-- **Other students' data is refused.** A Classroom export holding submissions from more than one student (a teacher export) is rejected with `MULTIPLE_STUDENTS`.
+- **Other students' data is refused.** Rejected with `MULTIPLE_STUDENTS`:
+  - Classroom files where any item has more than one submission.
+  - Classroom files where submissions name more than one owner anywhere in the file, across posts and across bundles.
+  - CSV or HTML tables with a person-identifying header, such as `Student`, `First Name`, `Email` or `Student ID`, or with a bare `Name` beside assignment or score columns.
+
+  A bare `Name` column is never read as an assignment title. API bundles with a missing, unknown or duplicate `courseWorkId`, or duplicate coursework IDs, are rejected with `AMBIGUOUS_RECORDS`. HTML tables that identify people but carry no scores (a teacher contact table, for example) are skipped, not imported.
+
 - **Text hardening.** Titles are NFC-normalized. Control characters, zero-width and bidirectional override characters are removed, unpaired surrogates are replaced, and titles are capped at 200 characters. That keeps TypeScript and Rust validation in agreement.
 - **Prompt injection.** Imported titles are untrusted. `assignmentContext()` builds the only assignment context a tutor request should carry. It throws `CONSENT_REQUIRED` unless the student approved sending it, and `ACTIVE_ASSESSMENT` unless assessment status is known to be false. It includes only course, title, category, status and due date. It removes the fence token and markup characters, and wraps the data in a labelled fence. This reduces prompt injection but cannot rule it out. The UI must still show exactly what will be sent.
 - **Fixtures.** Every fixture is synthetic. Do not add real exports, screenshots or traces.
 
 ## Tests
 
-`npm test` runs `adapters.test.ts`. It covers each format, statuses, weights, extra credit, attendance, deduplication, deterministic IDs, collisions, rejection reasons, cancellation, detection, CSV edge cases, date and score parsing, text hardening, the consent gate and the `desktop.importFile` path through `importExport`. The tests pass in UTC, America/Los_Angeles, Asia/Kolkata and Pacific/Kiritimati. During development, every fixture's output was also saved through the Rust `Store::save` validator, and all of it was accepted.
+`npm test` runs `adapters.test.ts`. It covers each format, statuses, weights, extra credit, attendance, deduplication, deterministic IDs, collisions, rejection reasons, cancellation, detection, CSV edge cases, date and score parsing, text hardening, the consent gate and the `desktop.importFile` path through `importExport`. The tests also cover roster and cross-owner rejection with zero saves, denominators, incomplete re-imports, ID conflicts and date validation. They pass in UTC, America/Los_Angeles, Asia/Kolkata and Pacific/Kiritimati. The Windows CI jobs (owned by Astra) build and run Rust tests but do not run these TypeScript tests yet. During development, every fixture's output was also saved through the Rust `Store::save` validator, and all of it was accepted.

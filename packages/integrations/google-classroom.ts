@@ -42,13 +42,21 @@ function dueOf(work: Json, now: number): number | null {
   const t = obj(work.dueTime) ? work.dueTime : {};
   // The API documents dueDate and dueTime in UTC. Date-only means 11:59 PM UTC.
   const hasTime = obj(work.dueTime);
-  const ms = Date.UTC(
-    num(d.year)!,
-    num(d.month)! - 1,
-    num(d.day)!,
-    hasTime ? (num(t.hours) ?? 0) : 23,
-    hasTime ? (num(t.minutes) ?? 0) : 59,
-  );
+  const [y, mo, day] = [num(d.year)!, num(d.month)!, num(d.day)!];
+  const hh = hasTime ? (num(t.hours) ?? 0) : 23;
+  const mm = hasTime ? (num(t.minutes) ?? 0) : 59;
+  const ms = Date.UTC(y, mo - 1, day, hh, mm);
+  const back = new Date(ms);
+  // Date.UTC silently rolls over impossible values such as February 30.
+  if (
+    ![y, mo, day, hh, mm].every(Number.isInteger) ||
+    back.getUTCFullYear() !== y ||
+    back.getUTCMonth() !== mo - 1 ||
+    back.getUTCDate() !== day ||
+    back.getUTCHours() !== hh ||
+    back.getUTCMinutes() !== mm
+  )
+    return null;
   return Number.isSafeInteger(ms) ? ms : null;
 }
 
@@ -72,9 +80,11 @@ function toRaw(
   const grade = submission ? num(submission.assignedGrade) : null;
   const state = submission ? str(submission.state) : null;
   if (grade !== null) {
-    return possible && possible > 0
-      ? { ...base, status: "graded", earned: grade, possible }
-      : { ...base, status: "bonus", earned: grade, possible: 0 };
+    // An explicit maxPoints of 0 marks extra credit. An absent maxPoints is an
+    // unknown denominator: normalization skips it with UNKNOWN_POSSIBLE.
+    if (possible === 0)
+      return { ...base, status: "bonus", earned: grade, possible: 0 };
+    return { ...base, status: "graded", earned: grade, possible };
   }
   if (!possible || possible <= 0) return null;
   if (state === "RETURNED") return null; // returned without a grade
@@ -84,12 +94,31 @@ function toRaw(
   return { ...base, status, possible };
 }
 
-function oneStudent(subs: Json[]) {
-  const users = new Set(
-    subs.map((s) => str(s.userId) ?? JSON.stringify(s.student ?? null)),
+function identityOf(s: Json): string | null {
+  const profile =
+    obj(s.student) && obj(s.student.profile) ? s.student.profile : {};
+  const name = obj(profile.name) ? str(profile.name.fullName) : null;
+  return (
+    str(s.userId) ??
+    str(profile.id) ??
+    str(profile.emailAddress) ??
+    name ??
+    null
   );
-  if (subs.length > 1 && users.size > 1)
-    throw new ExportError("MULTIPLE_STUDENTS");
+}
+
+/** Tracks submission owners across the whole file. A student's own export
+ * holds at most one submission per item and one owner overall. */
+class Owners {
+  private readonly ids = new Set<string>();
+  check(subs: Json[]) {
+    if (subs.length > 1) throw new ExportError("MULTIPLE_STUDENTS");
+    for (const s of subs) {
+      const id = identityOf(s);
+      if (id !== null) this.ids.add(id);
+    }
+    if (this.ids.size > 1) throw new ExportError("MULTIPLE_STUDENTS");
+  }
 }
 
 function weightsOf(settings: unknown): Record<string, number> | null {
@@ -106,13 +135,18 @@ function weightsOf(settings: unknown): Record<string, number> | null {
   return out;
 }
 
-function takeoutClass(data: Json, now: number, warnings: Warnings): RawCourse {
+function takeoutClass(
+  data: Json,
+  now: number,
+  warnings: Warnings,
+  owners: Owners,
+): RawCourse {
   const assignments: RawAssignment[] = [];
   for (const post of arr(data.posts)) {
     if (!obj(post) || !obj(post.courseWork)) continue;
     const work = post.courseWork;
     const subs = arr(work.submissions).filter(obj);
-    oneStudent(subs);
+    owners.check(subs);
     const raw = toRaw(work, subs[0], now);
     if (raw) assignments.push(raw);
     else
@@ -131,15 +165,46 @@ function takeoutClass(data: Json, now: number, warnings: Warnings): RawCourse {
   };
 }
 
-function apiBundle(data: Json, now: number, warnings: Warnings): RawCourse {
-  const course = obj(data.course) ? data.course : {};
-  const subs = arr(data.studentSubmissions).filter(obj);
-  oneStudent(subs);
-  const byWork = new Map(subs.map((s) => [str(s.courseWorkId), s]));
+function apiBundle(
+  data: Json,
+  now: number,
+  warnings: Warnings,
+  owners: Owners,
+): RawCourse {
+  // A bundle must carry the course and both lists, even when empty. A partial
+  // bundle would otherwise replace a saved course with less data.
+  if (
+    !obj(data.course) ||
+    !str(data.course.id) ||
+    !Array.isArray(data.courseWork) ||
+    !Array.isArray(data.studentSubmissions)
+  )
+    throw new ExportError("UNSUPPORTED_FORMAT");
+  const course = data.course;
+  const works = data.courseWork.filter(obj);
+  const subs = data.studentSubmissions.filter(obj);
+  if (
+    works.length !== data.courseWork.length ||
+    subs.length !== data.studentSubmissions.length
+  )
+    throw new ExportError("UNSUPPORTED_FORMAT");
+  const workIds = new Set<string>();
+  for (const w of works) {
+    const id = str(w.id);
+    if (!id || workIds.has(id)) throw new ExportError("AMBIGUOUS_RECORDS");
+    workIds.add(id);
+  }
+  const byWork = new Map<string, Json>();
+  for (const s of subs) {
+    owners.check([s]);
+    const id = str(s.courseWorkId);
+    if (!id || !workIds.has(id) || byWork.has(id))
+      throw new ExportError("AMBIGUOUS_RECORDS");
+    byWork.set(id, s);
+  }
   const assignments: RawAssignment[] = [];
-  for (const work of arr(data.courseWork)) {
-    if (!obj(work)) continue;
-    const raw = toRaw(work, byWork.get(str(work.id)), now);
+  for (const work of works) {
+    const raw = toRaw(work, byWork.get(str(work.id)!), now);
     if (raw) assignments.push(raw);
     else
       warnings.add(
@@ -157,10 +222,10 @@ function apiBundle(data: Json, now: number, warnings: Warnings): RawCourse {
   };
 }
 
-export function analyzeClassroom(
+export async function analyzeClassroom(
   text: string,
   opts: ParseOptions,
-): ImportReport {
+): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
   const trimmed = text.replace(/^\uFEFF/, "").trimStart();
@@ -178,16 +243,17 @@ export function analyzeClassroom(
   const raws: RawCourse[] = [];
   let format = "";
   let exportedAt: number | null = null;
+  const owners = new Owners();
   for (const item of items) {
     opts.signal.throwIfAborted();
     if (!obj(item)) throw new ExportError("UNSUPPORTED_FORMAT");
     if (item.kind === API_BUNDLE_KIND) {
-      raws.push(apiBundle(item, now, warnings));
+      raws.push(apiBundle(item, now, warnings, owners));
       format ||= "classroom-api";
       const at = parseDate(str(item.retrievedAt), now);
       if (typeof at === "number") exportedAt = Math.max(exportedAt ?? 0, at);
     } else if (Array.isArray(item.posts) && typeof item.name === "string") {
-      raws.push(takeoutClass(item, now, warnings));
+      raws.push(takeoutClass(item, now, warnings, owners));
       format ||= "takeout-json";
     } else throw new ExportError("UNSUPPORTED_FORMAT");
   }

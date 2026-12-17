@@ -8,6 +8,7 @@ export type ExportFailure =
   | "MALFORMED_CSV"
   | "MISSING_COLUMNS"
   | "MULTIPLE_STUDENTS"
+  | "AMBIGUOUS_RECORDS"
   | "NO_COURSES"
   | "TOO_LARGE";
 
@@ -30,7 +31,10 @@ export type WarningCode =
   | "ID_COLLISION"
   | "WEIGHTS_INCOMPLETE"
   | "CREDITS_DEFAULTED"
-  | "TEXT_TRUNCATED";
+  | "TEXT_TRUNCATED"
+  | "UNKNOWN_POSSIBLE"
+  | "NATIVE_ID_CONFLICT"
+  | "EMPTY_COURSE_SKIPPED";
 
 export interface ImportWarning {
   code: WarningCode;
@@ -67,6 +71,16 @@ export interface ParseOptions {
 }
 
 export const MAX_EXPORT_CHARS = 5 * 1024 * 1024;
+
+/** Reads a selected file for preview, checking its byte size before reading
+ * it into memory. Rejects with TOO_LARGE or AbortError. */
+export async function readExportFile(file: Blob, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (file.size > MAX_EXPORT_CHARS) throw new ExportError("TOO_LARGE");
+  const text = await file.text();
+  signal.throwIfAborted();
+  return text;
+}
 
 export function checkSize(text: string) {
   if (text.length > MAX_EXPORT_CHARS) throw new ExportError("TOO_LARGE");

@@ -39,11 +39,16 @@ function clock(text: string | undefined) {
 }
 
 /** Year for a month/day shown without one: the closest to now. */
-function nearestYear(m: number, d: number, now: number) {
+function nearestYear(
+  m: number,
+  d: number,
+  now: number,
+  time: { hh: number; mm: number },
+) {
   const y = new Date(now).getFullYear();
   let best: number | null = null;
   for (const cand of [y - 1, y, y + 1]) {
-    const t = local(cand, m, d);
+    const t = local(cand, m, d, time.hh, time.mm);
     if (
       t !== null &&
       (best === null || Math.abs(t - now) < Math.abs(best - now))
@@ -76,7 +81,7 @@ export function parseDate(
   if (m) {
     const time = clock(m[4]);
     if (!time) return undefined;
-    if (!m[3]) return nearestYear(+m[1], +m[2], now) ?? undefined;
+    if (!m[3]) return nearestYear(+m[1], +m[2], now, time) ?? undefined;
     const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
     return local(y, +m[1], +m[2], time.hh, time.mm) ?? undefined;
   }
@@ -88,7 +93,7 @@ export function parseDate(
     const month = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1;
     const time = clock(m[4]);
     if (!month || !time) return undefined;
-    if (!m[3]) return nearestYear(month, +m[2], now) ?? undefined;
+    if (!m[3]) return nearestYear(month, +m[2], now, time) ?? undefined;
     return local(+m[3], month, +m[2], time.hh, time.mm) ?? undefined;
   }
   return undefined;

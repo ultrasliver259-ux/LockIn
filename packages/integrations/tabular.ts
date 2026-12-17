@@ -7,7 +7,7 @@ import {
   truthy,
 } from "./fields.ts";
 import type { RawAssignment, RawCourse, Warnings } from "./normalize.ts";
-import type { AttendanceRecord } from "./report.ts";
+import { ExportError, type AttendanceRecord } from "./report.ts";
 
 export type Field =
   | "course"
@@ -61,14 +61,7 @@ const ALIASES: Record<Field, string[]> = {
     "weight percent",
     "category percent",
   ],
-  title: [
-    "assignment",
-    "assignment name",
-    "assignment title",
-    "title",
-    "name",
-    "task",
-  ],
+  title: ["assignment", "assignment name", "assignment title", "title", "task"],
   assignmentId: ["assignment id", "item id"],
   due: ["due", "due date", "date due", "due on"],
   score: [
@@ -115,6 +108,27 @@ function key(h: string) {
 }
 
 export type Columns = Partial<Record<Field, number>>;
+
+// Headers that identify a person. A student's own export never needs them,
+// so a table carrying one is treated as a roster with other students' data.
+const IDENTITY =
+  /^(?:student|students|student name|learner|pupil|first name|last name|full name|given name|family name|surname|email|e mail|email address|student id|student number|student email|user|username|user name|user id|login|sis id|state id)$/;
+
+/** True for headers that identify a person. A bare "Name" column counts as
+ * identity when the table also has an assignment or score column, because
+ * "Name" alone cannot tell an assignment list from a class roster. */
+export function hasIdentity(row: string[], cols: Columns) {
+  const keys = row.map(key);
+  return (
+    keys.some((k) => IDENTITY.test(k)) ||
+    (keys.includes("name") &&
+      (cols.title !== undefined || cols.score !== undefined))
+  );
+}
+
+export function assertNotRoster(row: string[], cols: Columns) {
+  if (hasIdentity(row, cols)) throw new ExportError("MULTIPLE_STUDENTS");
+}
 
 export function mapHeader(row: string[]): Columns {
   const cols: Columns = {};
@@ -221,8 +235,11 @@ export function rowToAssignment(
   } else if (score.kind === "other") {
     ctx.warnings.add("NON_NUMERIC_SCORE", courseTitle, title);
   }
+  // Extra credit needs explicit evidence: a flag, an extra-credit category or
+  // status, an extra-credit title, or points scored against an explicit 0.
   const titleExtra = isExtraCredit(title) && !(possible && possible > 0);
-  if (flagExtra || titleExtra)
+  const zeroDenominator = possible === 0 && earned !== null && earned > 0;
+  if (flagExtra || titleExtra || zeroDenominator)
     return { ...base, status: "bonus", earned, possible: 0 };
   if (flagMissing || score.kind === "missing")
     return { ...base, status: "missing", possible };
@@ -253,18 +270,38 @@ export function attendanceRow(
   return { courseId, date, status, excused, label: label.slice(0, 80) };
 }
 
-/** Converts a header row plus data rows into raw courses grouped by course. */
-export function tableToCourses(
+export const MAX_ROWS = 20000;
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** Converts a header row plus data rows into raw courses grouped by course.
+ * A course is created only when one of its rows yields an assignment. */
+export async function tableToCourses(
   rows: string[][],
   c: Columns,
-  ctx: Context,
-): RawCourse[] {
+  ctx: Context & { signal: AbortSignal },
+): Promise<RawCourse[]> {
+  if (rows.length > MAX_ROWS) throw new ExportError("TOO_LARGE");
   const byCourse = new Map<string, RawCourse>();
-  for (const row of rows) {
+  const weights = new Map<string, Record<string, number>>();
+  for (let n = 0; n < rows.length; n++) {
+    if (n % 1000 === 999) {
+      await tick();
+      ctx.signal.throwIfAborted();
+    }
+    const row = rows[n];
     const title = cell(row, c.course) || ctx.course || "Imported course";
     const section = cell(row, c.section);
     const nativeId = cell(row, c.courseId) || null;
     const k = JSON.stringify([nativeId, title, section]);
+    const cat = cell(row, c.category);
+    const w = parseNumber(cell(row, c.categoryWeight));
+    if (cat && w !== null) {
+      const ws = weights.get(k) ?? {};
+      ws[cat] = w;
+      weights.set(k, ws);
+    }
+    const a = rowToAssignment(row, c, ctx, title);
+    if (!a) continue;
     let course = byCourse.get(k);
     if (!course) {
       course = {
@@ -279,11 +316,8 @@ export function tableToCourses(
     }
     const credits = parseNumber(cell(row, c.credits));
     if (credits !== null && credits > 0) course.credits = credits;
-    const cat = cell(row, c.category);
-    const w = parseNumber(cell(row, c.categoryWeight));
-    if (cat && w !== null) course.weights![cat] = w;
-    const a = rowToAssignment(row, c, ctx, title);
-    if (a) course.assignments.push(a);
+    course.assignments.push(a);
   }
+  for (const [k, course] of byCourse) course.weights = weights.get(k) ?? {};
   return [...byCourse.values()];
 }

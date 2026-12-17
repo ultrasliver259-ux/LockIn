@@ -77,6 +77,12 @@ function safeId(native: string | null | undefined, ...fallback: string[]) {
   return stableHash(...(n ? [n] : fallback.map((p) => p.toLowerCase())));
 }
 
+function safeNative(native: string | null | undefined) {
+  const n = native == null ? "" : String(native).trim();
+  if (!n) return null;
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(n) ? n : stableHash(n);
+}
+
 function finite(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n);
 }
@@ -106,7 +112,12 @@ export function buildCourses(
     }
   }
   const courses: Course[] = [];
-  for (const [id, raw] of merged) courses.push(buildCourse(id, raw, warnings));
+  for (const [id, raw] of merged) {
+    const course = buildCourse(id, raw, warnings);
+    // Saving an empty snapshot would erase a previously imported course.
+    if (course.assignments.length) courses.push(course);
+    else warnings.add("EMPTY_COURSE_SKIPPED", course.title);
+  }
   return courses;
 }
 
@@ -149,9 +160,15 @@ function buildCourse(id: string, raw: RawCourse, warnings: Warnings): Course {
     }
     const assignment = toAssignment(a, category, title, warnings);
     if (!assignment) continue;
-    const base = safeId(a.nativeId, a.category, a.title, String(a.due));
+    const native = safeNative(a.nativeId);
+    const base = native ?? safeId(null, a.category, a.title, String(a.due));
     const fingerprint = JSON.stringify({ ...assignment, id: undefined });
     let key = base;
+    if (native && seen.has(key) && seen.get(key) !== fingerprint) {
+      // Two different records claim one platform ID: keep the first only.
+      warnings.add("NATIVE_ID_CONFLICT", title, a.title);
+      continue;
+    }
     for (let n = 2; seen.has(key); n++) {
       if (seen.get(key) === fingerprint) {
         warnings.add("DUPLICATE_MERGED", title, a.title);
@@ -189,14 +206,17 @@ function toAssignment(
     case "graded":
       if (earned === null) break;
       if (possible === null) {
-        if (earned > 0)
-          return { ...base, due, status: "bonus", possible: 0, earned };
-        break;
+        // Never guess a denominator; extra credit needs explicit evidence.
+        warnings.add("UNKNOWN_POSSIBLE", course, a.title);
+        return null;
       }
       return { ...base, due, status: "graded", possible, earned };
     case "missing":
     case "pending":
-      if (possible === null) break;
+      if (possible === null) {
+        warnings.add("UNKNOWN_POSSIBLE", course, a.title);
+        return null;
+      }
       return { ...base, due, status: a.status, possible };
   }
   warnings.add("UNGRADED_SKIPPED", course, a.title);

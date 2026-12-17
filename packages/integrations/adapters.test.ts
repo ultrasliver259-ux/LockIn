@@ -148,7 +148,7 @@ test("Infinite Campus saved page: weighted headings, flags, attendance", async (
   for (const code of [
     "DUPLICATE_MERGED",
     "EXCUSED_SKIPPED",
-    "UNGRADED_SKIPPED",
+    "UNKNOWN_POSSIBLE",
     "PERCENT_SCORE",
     "NON_NUMERIC_SCORE",
     "UNKNOWN_DATE",
@@ -343,4 +343,227 @@ test("tutor context requires consent and fences untrusted titles", async () => {
   assert.ok(!/[<>]/.test(body));
   assert.ok(!text.includes("description"));
   assert.equal(text.split("\n").at(-1), "</LOCKIN_IMPORTED_DATA>");
+});
+
+// Regression tests for the review of abe8712.
+
+async function zeroSaves(adapter: SchoolAdapter, text: string, reason: string) {
+  let saves = 0;
+  await assert.rejects(
+    importExport(new File([text], "x"), adapter, signal, async () => {
+      saves++;
+    }),
+    (e: unknown) => e instanceof ExportError && e.reason === reason,
+  );
+  assert.equal(saves, 0);
+}
+
+test("roster-like tables are refused and never saved", async () => {
+  await zeroSaves(
+    jupiterEd,
+    "Name,Score,Possible\nAva S,9,10\nBen S,7,10\n",
+    "MULTIPLE_STUDENTS",
+  );
+  await zeroSaves(
+    jupiterEd,
+    "Student,Assignment,Score,Possible\nAva,Quiz,9,10\n",
+    "MULTIPLE_STUDENTS",
+  );
+  await zeroSaves(
+    infiniteCampus,
+    "Course,Assignment,Email,Score\nM,Quiz,a@example.org,9\n",
+    "MULTIPLE_STUDENTS",
+  );
+  await zeroSaves(
+    infiniteCampus,
+    "<html><h2>Math</h2><table><tr><th>Last Name</th><th>Assignment</th><th>Score</th></tr><tr><td>S</td><td>Quiz</td><td>9/10</td></tr></table></html>",
+    "MULTIPLE_STUDENTS",
+  );
+  // A bare "Name" title column is ambiguous, so it is not read as assignments.
+  await zeroSaves(
+    jupiterEd,
+    "Name,Due,Possible\nQuiz,12/01/2026,10\n",
+    "MISSING_COLUMNS",
+  );
+});
+
+test("a contact table without scores is skipped, not imported", async () => {
+  const html =
+    "<html><h2>Math</h2><table><tr><th>Teacher</th><th>Email</th></tr><tr><td>T</td><td>t@example.org</td></tr></table>" +
+    "<table><tr><th>Assignment</th><th>Score</th></tr><tr><td>Quiz</td><td>9/10</td></tr></table></html>";
+  const r = await run(infiniteCampus, html);
+  assert.ok(!JSON.stringify(r).includes("example.org"));
+  assert.equal(r.courses[0].assignments.length, 1);
+});
+
+test("Classroom: one owner across posts and bundles, strict API join keys", async () => {
+  const post = (id: string, userId: string) => ({
+    courseWork: {
+      id,
+      title: id,
+      maxPoints: 10,
+      submissions: [{ userId, assignedGrade: 5 }],
+    },
+  });
+  await zeroSaves(
+    googleClassroom,
+    JSON.stringify({ name: "C", posts: [post("a", "u1"), post("b", "u2")] }),
+    "MULTIPLE_STUDENTS",
+  );
+  await zeroSaves(
+    googleClassroom,
+    JSON.stringify({
+      name: "C",
+      posts: [
+        {
+          courseWork: {
+            id: "a",
+            title: "a",
+            maxPoints: 10,
+            submissions: [{}, {}],
+          },
+        },
+      ],
+    }),
+    "MULTIPLE_STUDENTS",
+  );
+  const api = JSON.parse(fixture("gclassroom-api.json"));
+  const other = structuredClone(api);
+  other.course.id = "700000000002";
+  for (const s of other.studentSubmissions) s.userId = "someone-else";
+  await zeroSaves(
+    googleClassroom,
+    JSON.stringify([api, other]),
+    "MULTIPLE_STUDENTS",
+  );
+  const noKey = structuredClone(api);
+  delete noKey.studentSubmissions[0].courseWorkId;
+  await zeroSaves(googleClassroom, JSON.stringify(noKey), "AMBIGUOUS_RECORDS");
+  const dupWork = structuredClone(api);
+  dupWork.courseWork.push({ ...dupWork.courseWork[0] });
+  await zeroSaves(
+    googleClassroom,
+    JSON.stringify(dupWork),
+    "AMBIGUOUS_RECORDS",
+  );
+  const noArrays = structuredClone(api);
+  delete noArrays.courseWork;
+  await zeroSaves(
+    googleClassroom,
+    JSON.stringify(noArrays),
+    "UNSUPPORTED_FORMAT",
+  );
+});
+
+test("unknown denominators never become extra credit", async () => {
+  const r = await run(
+    jupiterEd,
+    "course,assignment,score,possible\nM,Quiz,8,10\nM,Exam,90,\nM,Bonus round,2,0\n",
+  );
+  const c = r.courses[0];
+  assert.deepEqual(
+    c.assignments.map((a) => [a.title, a.status, a.possible]),
+    [
+      ["Quiz", "graded", 10],
+      ["Bonus round", "bonus", 0],
+    ],
+  );
+  assert.equal(grade(c), 100);
+  assert.deepEqual(
+    r.warnings.filter((w) => w.code === "UNKNOWN_POSSIBLE").map((w) => w.item),
+    ["Exam"],
+  );
+  const api = JSON.parse(fixture("gclassroom-api.json"));
+  delete api.courseWork[0].maxPoints;
+  const g = await run(googleClassroom, JSON.stringify(api));
+  assert.ok(!g.courses[0].assignments.some((a) => a.status === "bonus"));
+  assert.ok(codes(g).includes("UNKNOWN_POSSIBLE"));
+});
+
+test("an incomplete re-import cannot erase a saved course", async () => {
+  const good = "course,assignment,score,possible\nM,Quiz,8,10\n";
+  let saved: readonly unknown[] = [];
+  await importExport(new File([good], "x"), jupiterEd, signal, async (c) => {
+    saved = c;
+  });
+  assert.equal(saved.length, 1);
+  await zeroSaves(
+    jupiterEd,
+    "course,assignment,score,possible\nM,,,\n",
+    "NO_COURSES",
+  );
+  await zeroSaves(
+    jupiterEd,
+    "course,assignment,score,possible\nM,Exam,90,\n",
+    "NO_COURSES",
+  );
+  const r = await run(jupiterEd, good + "N,,,\n");
+  assert.deepEqual(
+    r.courses.map((c) => c.title),
+    ["M"],
+  );
+});
+
+test("conflicting rows with one native ID are not double counted", async () => {
+  const r = await run(
+    infiniteCampus,
+    "course,assignment,assignment_id,score,possible\nM,Quiz,q1,8,10\nM,Quiz (regrade),q1,9,10\nM,Quiz,,5,10\nM,Quiz,,6,10\n",
+  );
+  const ids = r.courses[0].assignments.map((a) => a.id);
+  assert.equal(ids.filter((id) => id === "q1").length, 1);
+  assert.equal(ids.length, 3);
+  assert.ok(codes(r).includes("NATIVE_ID_CONFLICT"));
+  assert.ok(codes(r).includes("ID_COLLISION"));
+});
+
+test("dates keep entered times and reject impossible components", async () => {
+  assert.equal(
+    parseDate("12/31 8:15 AM", NOW),
+    new Date(2026, 11, 31, 8, 15).getTime(),
+  );
+  assert.equal(
+    parseDate("Jan 5 at 1:30 PM", NOW),
+    new Date(2027, 0, 5, 13, 30).getTime(),
+  );
+  const api = JSON.parse(fixture("gclassroom-api.json"));
+  api.courseWork[1].dueDate = { year: 2026, month: 2, day: 30 };
+  api.courseWork[2].dueTime = { hours: 25, minutes: 0 };
+  const r = await run(googleClassroom, JSON.stringify(api));
+  const due = (id: string) =>
+    r.courses[0].assignments.find((a) => a.id === id)!.due;
+  assert.equal(due("800000000002"), null);
+  assert.equal(due("800000000003"), null);
+});
+
+test("tutor context shows the local due date", async () => {
+  const r = await run(
+    jupiterEd,
+    "course,assignment,due,possible\nM,Essay,12/18/2026,10\n",
+  );
+  const c = r.courses[0];
+  const text = assignmentContext({
+    course: c,
+    assignmentId: c.assignments[0].id,
+    consent: true,
+    activeAssessment: false,
+  });
+  assert.match(text, /^due: 2026-12-18$/m);
+});
+
+test("preview reads check the byte size before reading", async () => {
+  const { readExportFile, MAX_EXPORT_CHARS } = await import("./index.ts");
+  let read = false;
+  const big = {
+    size: MAX_EXPORT_CHARS + 1,
+    text: async () => ((read = true), ""),
+  } as unknown as Blob;
+  await rejectsWith(readExportFile(big, signal), "TOO_LARGE");
+  assert.equal(read, false);
+  await rejectsWith(
+    run(
+      jupiterEd,
+      "course,assignment,score,possible\n" + "M,Q,1,2\n".repeat(20001),
+    ),
+    "TOO_LARGE",
+  );
 });

@@ -21,6 +21,9 @@ import {
   isAttendanceHeader,
   isWeightHeader,
   mapHeader,
+  assertNotRoster,
+  hasIdentity,
+  MAX_ROWS,
   rowToAssignment,
   tableToCourses,
 } from "./tabular.ts";
@@ -50,28 +53,35 @@ export function finish(
   };
 }
 
-export function analyzeCsv(
+export async function analyzeCsv(
   text: string,
   source: string,
   opts: ParseOptions,
   defaultCourse?: string,
-): ImportReport {
+): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
   const rows = parseCsv(text);
   const headerAt = rows.findIndex(
     (r, i) => i < 10 && isAssignmentHeader(mapHeader(r)),
   );
+  // Check the header and any preamble rows above it, or the first row when
+  // no assignment header was found (a "Name,Score" roster, for example).
+  for (const r of rows.slice(0, Math.max(headerAt, 0) + 1))
+    assertNotRoster(r, mapHeader(r));
   if (headerAt < 0) throw new ExportError("MISSING_COLUMNS");
   const cols = mapHeader(rows[headerAt]);
   const warnings = new Warnings();
-  const raws = tableToCourses(rows.slice(headerAt + 1), cols, {
+  const raws = await tableToCourses(rows.slice(headerAt + 1), cols, {
     course: defaultCourse,
     now: opts.now ?? Date.now(),
     warnings,
+    signal: opts.signal,
   });
   return finish(source, "csv", raws, warnings, opts);
 }
+
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 const GENERIC_HEADINGS =
   /^(?:assignments?|grades?|grade book|gradebook|details?|summary|categories|category summary|in progress grades?|posted grades?|current grades?|scores?|(?:term|quarter|semester|trimester|q|s|t)\s*\d+|progress report|report card|to do|all|course list)$/i;
@@ -79,14 +89,20 @@ const GENERIC_HEADINGS =
 const CATEGORY_HEADING =
   /^(.*?)\s*[(\[]?\s*(?:weight(?:ed)?|worth)?\s*:?\s*(\d+(?:\.\d+)?)\s*%\s*(?:of (?:the )?grade)?\s*[)\]]?$/i;
 
-export function analyzeHtml(
+export async function analyzeHtml(
   text: string,
   source: string,
   opts: ParseOptions,
-): ImportReport {
+): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
   const doc = readHtml(text);
+  const totalRows = doc.blocks.reduce(
+    (n, b) => n + (b.type === "table" ? b.rows.length : 0),
+    0,
+  );
+  if (totalRows > MAX_ROWS) throw new ExportError("TOO_LARGE");
+  await tick();
   const now = opts.now ?? Date.now();
   const warnings = new Warnings();
   const raws: RawCourse[] = [];
@@ -104,6 +120,7 @@ export function analyzeHtml(
     return course;
   };
   for (const block of doc.blocks) {
+    if (block.type === "table") await tick();
     opts.signal.throwIfAborted();
     if (block.type === "heading") {
       if (/^attendance\b/i.test(block.text)) continue;
@@ -125,6 +142,13 @@ export function analyzeHtml(
     const [head, ...rows] = block.rows;
     if (!head) continue;
     const cols = mapHeader(head);
+    if (hasIdentity(head, cols)) {
+      // Person-identifying tables with scores are rosters: refuse the file.
+      // Others (a teacher contact table, say) are skipped, never imported.
+      if (isAssignmentHeader(cols) || cols.score !== undefined)
+        throw new ExportError("MULTIPLE_STUDENTS");
+      continue;
+    }
     if (isWeightHeader(cols)) {
       const c = ensureCourse();
       for (const r of rows) {
@@ -139,7 +163,14 @@ export function analyzeHtml(
       }
     } else if (isAssignmentHeader(cols)) {
       if (cols.course !== undefined) {
-        raws.push(...tableToCourses(rows, cols, { now, warnings, category }));
+        raws.push(
+          ...(await tableToCourses(rows, cols, {
+            now,
+            warnings,
+            category,
+            signal: opts.signal,
+          })),
+        );
         continue;
       }
       const c = ensureCourse();
