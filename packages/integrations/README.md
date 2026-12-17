@@ -80,7 +80,7 @@ When a real saved page or export fails to import, run this on your own computer:
 npm run inspect-export -w @lockin/integrations -- path/to/grades.html
 ```
 
-Add `--platform classroom`, `--platform campus` or `--platform jupiter` when the platform is not detected, for example for CSV files. The command reads the file locally and sends nothing anywhere. It prints only structure: the detected platform, headings by kind, table headers, the parse result, counts by status and the warning codes. Table header cells are printed only when they are known header names. Any other cell is shown as `<other N>`, where N is its length. No titles, names, scores, dates or URLs are printed. Read the summary before you share it, and never attach the export itself to an issue or chat.
+Add `--platform classroom`, `--platform campus` or `--platform jupiter` when the platform is not detected, for example for CSV files. The command reads the file locally and sends nothing anywhere. It prints only structure: the detected platform, headings by kind, table headers, the parse result, counts by status and the warning codes. Table header cells are printed only when they are known header names. Any other cell is shown only as `<other>`. JSON key names are printed only from a fixed list; other keys are counted. No titles, names, scores, dates or URLs are printed. Read the summary before you share it. Never attach the export itself to an issue, PR or chat: this repository is public, and a deleted comment's attachment may stay reachable by its link.
 
 ## LockIn CSV template
 

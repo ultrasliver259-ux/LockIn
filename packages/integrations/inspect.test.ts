@@ -62,6 +62,6 @@ test("unknown header cells are shown only as placeholders", async () => {
     "Synthetic Student A,Assignment,Score\nQuiz,8,10\n",
   );
   assert.ok(!summary.includes("Synthetic"));
-  assert.match(summary, /<other 19> \| assignment \| score/);
+  assert.match(summary, /<other> \| assignment \| score/);
   assert.match(summary, /Parse: skipped/);
 });

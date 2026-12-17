@@ -37,13 +37,11 @@ function tally(values: string[]) {
   );
 }
 
-/** Known header names are printed; any other cell is shown only as a
- * placeholder with its length, so no student text leaves the computer. */
+/** Known header names are printed. Any other cell is shown only as a bare
+ * placeholder, with no length, because header cells can hold names. */
 function describeHeader(row: string[]) {
   return row
-    .map((c) =>
-      c.trim() ? (knownHeader(c) ?? `<other ${[...c].length}>`) : "<blank>",
-    )
+    .map((c) => (c.trim() ? (knownHeader(c) ?? "<other>") : "<blank>"))
     .join(" | ");
 }
 
@@ -57,25 +55,56 @@ function describeTable(head: string[], rows: number) {
   ];
 }
 
+// JSON key names printed by the summary. Other keys are only counted.
+const KNOWN_KEYS = new Set([
+  "alternateLink",
+  "assignedGrade",
+  "course",
+  "courseId",
+  "courseWork",
+  "courseWorkId",
+  "creationTime",
+  "description",
+  "dueDate",
+  "dueTime",
+  "gradeCategory",
+  "gradebookSettings",
+  "id",
+  "kind",
+  "maxPoints",
+  "name",
+  "posts",
+  "retrievedAt",
+  "section",
+  "state",
+  "studentSubmissions",
+  "submissions",
+  "title",
+  "updateTime",
+  "userId",
+  "version",
+  "workType",
+]);
+
+function keysOf(o: unknown) {
+  if (Array.isArray(o)) return `array(${o.length})`;
+  if (!o || typeof o !== "object") return typeof o;
+  const keys = Object.keys(o);
+  const known = keys.filter((k) => KNOWN_KEYS.has(k)).sort();
+  const other = keys.length - known.length;
+  return [...known, ...(other ? [`+${other} other`] : [])].join(", ") || "none";
+}
+
 function jsonShape(text: string) {
   const out: string[] = [];
-  const safeKeys = (o: unknown) =>
-    o && typeof o === "object" && !Array.isArray(o)
-      ? Object.keys(o)
-          .filter((k) => /^[A-Za-z]{1,40}$/.test(k))
-          .sort()
-          .join(", ")
-      : Array.isArray(o)
-        ? `array(${o.length})`
-        : typeof o;
   try {
     const data: unknown = JSON.parse(text);
-    out.push(`  top level: ${safeKeys(data)}`);
+    out.push(`  top level: ${keysOf(data)}`);
     if (data && typeof data === "object" && !Array.isArray(data))
       for (const [k, v] of Object.entries(data))
-        if (/^[A-Za-z]{1,40}$/.test(k) && Array.isArray(v))
+        if (KNOWN_KEYS.has(k) && Array.isArray(v))
           out.push(
-            `  ${k}: array(${v.length}); first item keys: ${safeKeys(v[0])}`,
+            `  ${k}: array(${v.length}); first item keys: ${keysOf(v[0])}`,
           );
   } catch {
     out.push("  not valid JSON");
