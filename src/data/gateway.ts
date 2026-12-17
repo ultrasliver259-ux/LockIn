@@ -5,6 +5,7 @@ import {
   errorCode,
   type Pending,
   type Route,
+  type ChatGptRequest,
   type Settings,
   type TutorRequest,
 } from "../ipc.ts";
@@ -41,6 +42,8 @@ export const gateway = {
     call(() => desktop.chatgptConnect(confirmed)),
   disconnectChatGpt: () => call(desktop.chatgptDisconnect),
   chatGptModels: () => call(desktop.chatgptModels),
+  chatGptAsk: (request: ChatGptRequest, receiveText: (delta: string) => void) =>
+    call(() => desktop.chatgptAsk(request, receiveText)),
   loadCourses: () => call(() => desktop.list()),
   saveCourses: (courses: readonly Course[]) =>
     call(() => desktop.save(courses)),

@@ -151,8 +151,9 @@ export function ChatGptPanel() {
             plan usage. LockIn keeps the connection on this device and stores
             the refresh token in your operating system’s credential store. Plan
             requests use your ChatGPT allowance or credits. Connecting sends no
-            coursework. ChatGPT tutoring is not available in the tutor screen
-            yet.
+            coursework. When this account is connected, Tutor lists it as
+            ChatGPT Account and streams that route. A used-up plan allowance
+            stays on the account.
           </p>
           {status && !connected ? (
             <fieldset className="stack" disabled={action !== null}>

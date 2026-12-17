@@ -1,15 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { tutorMessage, TUTOR_MAX_BYTES } from "@lockin/integrations";
+import { gateway } from "../data/gateway.ts";
+import type { ChatGptModel, ChatGptStatus } from "../ipc.ts";
 import { explain, type ProviderId } from "../model/errors.ts";
 import {
   buildRoute,
   providerList,
   validateSettings,
 } from "../model/providers.ts";
-import {
-  composeTutorText,
-  plainTextFile,
-  tutorByteLimit,
-} from "../model/text.ts";
+import { plainTextFile } from "../model/text.ts";
 import { uid, useSession, type Thread } from "../session.tsx";
 import {
   Alert,
@@ -21,10 +20,17 @@ import {
 } from "../ui/primitives.tsx";
 
 type Assessment = "unsure" | "clear" | "active";
+type TutorProvider = ProviderId | "chatgpt-account";
+
+const disconnected: ChatGptStatus = {
+  connected: false,
+  planUsageGranted: false,
+};
 
 export function Tutor() {
   const session = useSession();
-  const [provider, setProvider] = useState<ProviderId>("openai");
+  const apiModel = useRef("gpt-4.1-mini");
+  const [provider, setProvider] = useState<TutorProvider>("openai");
   const [endpoint, setEndpoint] = useState("");
   const [model, setModel] = useState("gpt-4.1-mini");
   const [mode, setMode] = useState<"tutor" | "practice" | "review">("tutor");
@@ -33,17 +39,26 @@ export function Tutor() {
   const [courseId, setCourseId] = useState<string>(
     session.courses[0]?.id ?? "",
   );
+  const [assignmentId, setAssignmentId] = useState("");
   const [note, setNote] = useState("");
   const [threadId, setThreadId] = useState<string | null>(null);
   const [included, setIncluded] = useState<string[]>([]);
   const [alert, setAlert] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [account, setAccount] = useState<ChatGptStatus | null>(null);
+  const [accountModels, setAccountModels] = useState<ChatGptModel[]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
   const [shown, setShown] = useState<string | null>(null);
+  const accountReady = account?.connected === true;
   const info =
-    providerList.find((item) => item.id === provider) ?? providerList[0];
+    provider === "chatgpt-account"
+      ? null
+      : (providerList.find((item) => item.id === provider) ?? providerList[0]);
   const course = session.courses.find((item) => item.id === courseId) ?? null;
+  const selectedAssignment =
+    course?.assignments.find((item) => item.id === assignmentId)?.id ?? null;
   const threads = session.threads.filter(
     (thread) =>
       !courseId || thread.courseId === courseId || thread.courseId === null,
@@ -52,15 +67,60 @@ export function Tutor() {
   const files = session.attachments.filter(
     (file) => file.courseId === null || file.courseId === courseId,
   );
-  const composed = composeTutorText({
-    courseTitle: course?.title,
+  const chosen = files.filter((file) => included.includes(file.id));
+  const activeAssessment =
+    assessment === "unsure" ? null : assessment === "active";
+  const outbound = describeOutbound({
     note,
-    attachments: files.filter((file) => included.includes(file.id)),
+    consent,
+    activeAssessment,
+    course,
+    assignmentId: selectedAssignment,
+    attachments: chosen.map((file) => ({ name: file.name, text: file.text })),
   });
+
+  useEffect(() => {
+    if (session.shell !== "desktop") return;
+    let live = true;
+    void (async () => {
+      const status = await gateway.chatGptStatus();
+      if (!live) return;
+      if (!status.ok || !status.value.connected) {
+        setAccount(status.ok ? status.value : disconnected);
+        setAccountModels([]);
+        return;
+      }
+      setAccount(status.value);
+      const models = await gateway.chatGptModels();
+      if (!live) return;
+      if (models.ok) {
+        setAccountModels(models.value);
+        setModelsError(null);
+      } else {
+        setAccountModels([]);
+        setModelsError(explain(models.code).detail);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [session.shell]);
+
+  useEffect(() => {
+    if (provider === "chatgpt-account" && account && !account.connected) {
+      setProvider("openai");
+      setModel(apiModel.current || "gpt-4.1-mini");
+    }
+  }, [account, provider]);
+
+  useEffect(() => {
+    setConsent(false);
+  }, [note, courseId, assignmentId, included, assessment]);
 
   useEffect(() => {
     if (!session.tutorSeed) return;
     setCourseId(session.tutorSeed.courseId ?? "");
+    setAssignmentId("");
     setNote(session.tutorSeed.text);
     setIncluded(session.tutorSeed.attachmentIds);
     setConsent(false);
@@ -68,15 +128,29 @@ export function Tutor() {
     session.clearTutorSeed();
   }, [session.tutorSeed, session]);
 
+  function chooseProvider(next: TutorProvider) {
+    if (next === provider) return;
+    if (provider !== "chatgpt-account") apiModel.current = model;
+    setProvider(next);
+    if (next === "chatgpt-account") {
+      setEndpoint("");
+      setModel(accountModels[0]?.slug ?? "");
+      return;
+    }
+    if (provider === "chatgpt-account") {
+      setModel(apiModel.current || "gpt-4.1-mini");
+    }
+  }
+
   async function send() {
     setAlert(null);
-    if (assessment === "active") {
+    if (activeAssessment === true) {
       setAlert(explain("ACTIVE_ASSESSMENT").detail);
       return;
     }
-    if (assessment !== "clear") {
+    if (activeAssessment !== false) {
       setAlert(
-        "Choose “Not an active assessment” before sending. Uncertain requests stay on this device.",
+        "Choose “Not an active test or quiz” before sending. Uncertain requests stay on this device.",
       );
       return;
     }
@@ -86,18 +160,138 @@ export function Tutor() {
       );
       return;
     }
-    if (!composed.text.trim()) {
+    if (outbound.state === "empty") {
       setAlert("Write a question or paste the work you want reviewed.");
       return;
     }
-    if (composed.bytes > tutorByteLimit) {
+    if (outbound.state === "error") {
+      setAlert(explain(outbound.code).detail);
+      return;
+    }
+    if (outbound.state !== "ready") return;
+    if (outbound.tooLarge) {
       setAlert(
-        `That text is ${composed.bytes} bytes. The desktop limit is ${tutorByteLimit}.`,
+        `That text is ${outbound.bytes} bytes. The desktop limit is ${TUTOR_MAX_BYTES}.`,
       );
       return;
     }
     if (session.shell !== "desktop") {
       setAlert(explain("DESKTOP_ONLY").detail);
+      return;
+    }
+    const id = threadId ?? uid();
+    const user = {
+      id: uid(),
+      role: "user" as const,
+      text: outbound.text,
+      at: Date.now(),
+    };
+    const base: Thread = thread ?? {
+      id,
+      courseId: course?.id ?? null,
+      title: note.trim().slice(0, 80) || "Conversation",
+      messages: [],
+    };
+    if (provider === "chatgpt-account") {
+      if (!accountReady) {
+        setAlert(explain("CHATGPT_REAUTH_REQUIRED").detail);
+        return;
+      }
+      if (!accountModels.some((item) => item.slug === model)) {
+        setAlert(
+          modelsError ?? "Choose a model from the connected ChatGPT account.",
+        );
+        return;
+      }
+      const replyId = uid();
+      session.setThreads((current) => {
+        const next = current.filter((item) => item.id !== id);
+        return [
+          {
+            ...base,
+            messages: [
+              ...base.messages,
+              user,
+              { id: replyId, role: "assistant", text: "", at: Date.now() },
+            ],
+          },
+          ...next,
+        ];
+      });
+      setThreadId(id);
+      setSending(true);
+      let received = "";
+      const result = await gateway.chatGptAsk(
+        {
+          model,
+          mode,
+          text: outbound.text,
+          active_assessment: outbound.activeAssessment,
+          consent,
+        },
+        (delta) => {
+          if (typeof delta !== "string" || delta.length === 0) return;
+          received += delta;
+          const text = received;
+          session.setThreads((current) =>
+            current.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    messages: item.messages.map((message) =>
+                      message.id === replyId ? { ...message, text } : message,
+                    ),
+                  }
+                : item,
+            ),
+          );
+        },
+      );
+      setSending(false);
+      await session.refreshUsage();
+      if (!result.ok) {
+        session.setThreads((current) =>
+          current.map((item) => {
+            if (item.id !== id) return item;
+            if (!received) {
+              return {
+                ...item,
+                messages: item.messages.filter(
+                  (message) => message.id !== replyId,
+                ),
+              };
+            }
+            return {
+              ...item,
+              messages: item.messages.map((message) =>
+                message.id === replyId
+                  ? { ...message, unfinished: true }
+                  : message,
+              ),
+            };
+          }),
+        );
+        setAlert(explain(result.code).detail);
+        return;
+      }
+      if (!received) {
+        session.setThreads((current) =>
+          current.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  messages: item.messages.filter(
+                    (message) => message.id !== replyId,
+                  ),
+                }
+              : item,
+          ),
+        );
+        setAlert(explain("EMPTY_RESPONSE").detail);
+        return;
+      }
+      setNote("");
+      setConsent(false);
       return;
     }
     const route = buildRoute(provider, endpoint);
@@ -120,19 +314,6 @@ export function Tutor() {
       setAlert(`${problem} Save them on the Providers screen first.`);
       return;
     }
-    const id = threadId ?? uid();
-    const user = {
-      id: uid(),
-      role: "user" as const,
-      text: composed.text,
-      at: Date.now(),
-    };
-    const base: Thread = thread ?? {
-      id,
-      courseId: course?.id ?? null,
-      title: note.trim().slice(0, 80) || "Conversation",
-      messages: [],
-    };
     session.setThreads((current) => {
       const next = current.filter((item) => item.id !== id);
       return [{ ...base, messages: [...base.messages, user] }, ...next];
@@ -143,8 +324,8 @@ export function Tutor() {
       route: route.route,
       model: model.trim(),
       mode,
-      text: composed.text,
-      active_assessment: false,
+      text: outbound.text,
+      active_assessment: outbound.activeAssessment,
     });
     setSending(false);
     if (!result.ok) {
@@ -171,7 +352,7 @@ export function Tutor() {
   function savePracticeLines() {
     const last = [...(thread?.messages ?? [])]
       .reverse()
-      .find((message) => message.role === "assistant");
+      .find((message) => message.role === "assistant" && message.text);
     if (!last) {
       setAlert("There is no practice reply to read yet.");
       return;
@@ -234,6 +415,23 @@ export function Tutor() {
                   ))}
                 </select>
               </label>
+              {course && course.assignments.length ? (
+                <label className="field">
+                  Assignment
+                  <select
+                    aria-label="Assignment"
+                    value={selectedAssignment ?? ""}
+                    onChange={(event) => setAssignmentId(event.target.value)}
+                  >
+                    <option value="">No assignment</option>
+                    {course.assignments.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <Button
                 onClick={() => {
                   setThreadId(null);
@@ -247,15 +445,24 @@ export function Tutor() {
               className="transcript"
               role="log"
               aria-label="Conversation history"
+              aria-busy={sending}
             >
               {thread ? (
                 thread.messages.map((message) => (
                   <p key={message.id} className={`message ${message.role}`}>
                     <span className="kicker">
-                      {message.role === "user" ? "You" : "Reply"}
+                      {message.role === "user"
+                        ? "You"
+                        : message.unfinished
+                          ? "Unfinished reply"
+                          : "Reply"}
                     </span>
                     <br />
-                    {message.text}
+                    {message.text
+                      ? message.text
+                      : sending && message.role === "assistant"
+                        ? "Waiting for the reply…"
+                        : ""}
                   </p>
                 ))
               ) : (
@@ -272,9 +479,12 @@ export function Tutor() {
                   aria-label="Provider"
                   value={provider}
                   onChange={(event) =>
-                    setProvider(event.target.value as ProviderId)
+                    chooseProvider(event.target.value as TutorProvider)
                   }
                 >
+                  {accountReady ? (
+                    <option value="chatgpt-account">ChatGPT Account</option>
+                  ) : null}
                   {providerList.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.label}
@@ -282,24 +492,48 @@ export function Tutor() {
                   ))}
                 </select>
               </label>
-              <Field
-                id="model"
-                label="Model"
-                hint="Examples are not a live catalog."
-              >
-                <input
+              {provider === "chatgpt-account" ? (
+                <label className="field">
+                  Model
+                  <select
+                    aria-label="Model"
+                    value={
+                      accountModels.some((item) => item.slug === model)
+                        ? model
+                        : ""
+                    }
+                    onChange={(event) => setModel(event.target.value)}
+                  >
+                    {accountModels.length ? null : (
+                      <option value="">No models returned</option>
+                    )}
+                    {accountModels.map((item) => (
+                      <option key={item.slug} value={item.slug}>
+                        {item.display_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <Field
                   id="model"
-                  aria-label="Model"
-                  list="model-examples"
-                  value={model}
-                  onChange={(event) => setModel(event.target.value)}
-                />
-                <datalist id="model-examples">
-                  {info.examples.map((example) => (
-                    <option key={example} value={example} />
-                  ))}
-                </datalist>
-              </Field>
+                  label="Model"
+                  hint="Examples are not a live catalog."
+                >
+                  <input
+                    id="model"
+                    aria-label="Model"
+                    list="model-examples"
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                  />
+                  <datalist id="model-examples">
+                    {info?.examples.map((example) => (
+                      <option key={example} value={example} />
+                    ))}
+                  </datalist>
+                </Field>
+              )}
               <label className="field">
                 Mode
                 <select
@@ -319,7 +553,7 @@ export function Tutor() {
               <Field
                 id="tutor-endpoint"
                 label="HTTPS endpoint"
-                hint={info.hint}
+                hint={info?.hint}
               >
                 <input
                   id="tutor-endpoint"
@@ -329,14 +563,21 @@ export function Tutor() {
                 />
               </Field>
             ) : (
-              <p className="muted">{info.hint}</p>
+              <p className="muted">
+                {provider === "chatgpt-account"
+                  ? "Uses the connected ChatGPT account. No API key, rate, or spending limit applies. A plan limit stays on this account."
+                  : info?.hint}
+              </p>
             )}
+            {provider === "chatgpt-account" && modelsError ? (
+              <Alert>{modelsError}</Alert>
+            ) : null}
             <fieldset>
               <legend>Assessment status</legend>
               {(
                 [
                   ["unsure", "I’m not sure"],
-                  ["clear", "Not an active assessment"],
+                  ["clear", "Not an active test or quiz"],
                   ["active", "This is an active assessment"],
                 ] as const
               ).map(([value, label]) => (
@@ -359,17 +600,38 @@ export function Tutor() {
                 onChange={(event) => setNote(event.target.value)}
               />
             </Field>
-            <p className="muted">
-              {composed.bytes} / {tutorByteLimit} bytes. Only the text below is
-              eligible to send.
-            </p>
+            <section aria-label="Text that will be sent">
+              <h3>Text that will be sent</h3>
+              {outbound.state === "ready" ? (
+                <>
+                  <div className="message">{outbound.text}</div>
+                  <p className="muted">
+                    {outbound.bytes} / {TUTOR_MAX_BYTES} bytes.
+                    {outbound.tooLarge
+                      ? " This is over the desktop limit, so Send will not deliver it."
+                      : ""}
+                  </p>
+                </>
+              ) : outbound.state === "empty" ? (
+                <p className="muted">
+                  Write a question or attach a file to build the text.
+                </p>
+              ) : (
+                <p className="muted">
+                  The exact text appears here after you choose “Not an active
+                  test or quiz” and check the consent box. It includes your
+                  request and any class, assignment, or files you selected.
+                </p>
+              )}
+            </section>
             <label className="cluster">
               <input
                 type="checkbox"
                 checked={consent}
                 onChange={(event) => setConsent(event.target.checked)}
               />
-              Send only the text in this box, including attachments I checked.
+              Send only the text shown under “Text that will be sent”, including
+              attachments I checked.
             </label>
             <div className="cluster">
               <Button
@@ -512,4 +774,45 @@ export function Tutor() {
       </div>
     </>
   );
+}
+
+function describeOutbound(input: {
+  note: string;
+  consent: boolean;
+  activeAssessment: boolean | null;
+  course: Parameters<typeof tutorMessage>[0]["course"];
+  assignmentId: string | null;
+  attachments: { name: string; text: string }[];
+}) {
+  if (input.activeAssessment !== false || !input.consent) {
+    return { state: "hidden" as const };
+  }
+  try {
+    const message = tutorMessage({
+      note: input.note,
+      consent: input.consent,
+      activeAssessment: input.activeAssessment,
+      course: input.course,
+      assignmentId: input.assignmentId,
+      attachments: input.attachments,
+    });
+    return {
+      state: "ready" as const,
+      text: message.text,
+      bytes: message.bytes,
+      tooLarge: message.tooLarge,
+      activeAssessment: input.activeAssessment,
+    };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "EMPTY_MESSAGE") return { state: "empty" as const };
+    if (
+      code === "ACTIVE_ASSESSMENT" ||
+      code === "CONSENT_REQUIRED" ||
+      code === "INVALID_COURSE"
+    ) {
+      return { state: "error" as const, code };
+    }
+    return { state: "error" as const, code: "IPC_FAILURE" };
+  }
 }

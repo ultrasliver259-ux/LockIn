@@ -301,7 +301,7 @@ test("tutor blocks uncertain requests and keeps flashcards local", async ({
   await page.getByLabel("Request").fill("Explain slope with a hint.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Uncertain");
-  await page.getByRole("radio", { name: "Not an active assessment" }).check();
+  await page.getByRole("radio", { name: "Not an active test or quiz" }).check();
   await page.getByRole("checkbox", { name: /Send only the text/ }).check();
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("desktop app");
@@ -309,6 +309,293 @@ test("tutor blocks uncertain requests and keeps flashcards local", async ({
   await page.getByLabel("Back").fill("Rise over run.");
   await page.getByRole("button", { name: "Add flashcard" }).click();
   await expect(page.getByText("What is a slope?")).toBeVisible();
+});
+
+type DesktopMode =
+  "account-stream" | "account-limit" | "account-incomplete" | "api";
+
+async function bootDesktopTutor(page: Page, mode: DesktopMode) {
+  await page.addInitScript((mode: DesktopMode) => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    const app = window as unknown as {
+      isTauri: boolean;
+      desktopCalls: typeof calls;
+      releaseChatGptDelta: () => void;
+      __TAURI_INTERNALS__: {
+        transformCallback: (callback: (value: unknown) => void) => number;
+        unregisterCallback: (id: number) => void;
+        invoke: (
+          command: string,
+          args?: Record<string, unknown>,
+        ) => Promise<unknown>;
+      };
+    };
+    app.isTauri = true;
+    app.desktopCalls = calls;
+    app.releaseChatGptDelta = () => {};
+    localStorage.setItem(
+      "lockin.preferences.v1",
+      JSON.stringify({ onboarded: true, desk: "saved" }),
+    );
+    const course = {
+      id: "json:algebra",
+      title: "Algebra II",
+      credits: 1,
+      weights: { Homework: 1 },
+      assignments: [
+        {
+          id: "hw",
+          title: "Graphing lines",
+          category: "Homework",
+          due: null,
+          possible: 10,
+          status: "pending",
+        },
+      ],
+    };
+    app.__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+      invoke: async (command, args = {}) => {
+        const safe: Record<string, unknown> = {};
+        for (const key of Object.keys(args)) {
+          safe[key] = key === "onText" ? "channel" : args[key];
+        }
+        calls.push({ command, args: safe });
+        switch (command) {
+          case "list_courses":
+            return [course];
+          case "usage":
+            return { tokens: 0, micros: 0, unconfirmed: 0 };
+          case "pending":
+            return [];
+          case "chatgpt_status":
+            return mode.startsWith("account")
+              ? { connected: true, planUsageGranted: true }
+              : { connected: false, planUsageGranted: false };
+          case "chatgpt_models":
+            return [
+              { slug: "plan-a", display_name: "Plan A" },
+              { slug: "plan-b", display_name: "Plan B" },
+            ];
+          case "chatgpt_ask": {
+            const deliver = (
+              args.onText as { onmessage?: (delta: string) => void } | undefined
+            )?.onmessage;
+            if (typeof deliver !== "function")
+              throw new Error("missing text channel");
+            if (mode === "account-limit") throw "PLAN_LIMIT";
+            if (mode === "account-incomplete") {
+              deliver("Partial reply");
+              throw "PROVIDER_STREAM_INCOMPLETE";
+            }
+            deliver("Alpha ");
+            await new Promise<void>((resolve) => {
+              app.releaseChatGptDelta = () => resolve();
+            });
+            deliver("beta.");
+            return null;
+          }
+          case "settings":
+            return {
+              limit_micros: 1000,
+              micros_per_token:
+                (args.route as { provider?: string } | undefined)?.provider ===
+                "ollama"
+                  ? 0
+                  : 2,
+            };
+          case "ask":
+            return `Reply from ${(args.request as { route: { provider: string } }).route.provider}`;
+          default:
+            return [];
+        }
+      },
+    };
+  }, mode);
+  await page.goto("/#/tutor");
+  await expect(
+    page.getByRole("heading", { name: "Tutor", level: 1 }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as { desktopCalls: { command: string }[] }
+        ).desktopCalls.some((call) => call.command === "chatgpt_status"),
+      ),
+    )
+    .toBe(true);
+}
+
+async function approveTutor(page: Page) {
+  await page
+    .getByLabel("Assignment", { exact: true })
+    .selectOption({ label: "Graphing lines" });
+  await page.getByLabel("Request").fill("Explain slope with a hint.");
+  await page.getByRole("radio", { name: "Not an active test or quiz" }).check();
+  await page.getByRole("checkbox", { name: /Send only the text/ }).check();
+  const preview = page.getByRole("region", { name: "Text that will be sent" });
+  await expect(preview).toContainText("Explain slope with a hint.");
+  await expect(preview).toContainText("LOCKIN_IMPORTED_DATA");
+  await expect(preview).toContainText("assignment: Graphing lines");
+  await expect(preview).not.toContainText("possible");
+}
+
+async function recordedCalls(page: Page) {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          desktopCalls: { command: string; args: Record<string, unknown> }[];
+        }
+      ).desktopCalls,
+  );
+}
+
+test("ChatGPT account streams discovered models without an API key", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-stream");
+  await expect(
+    page.getByRole("option", { name: "ChatGPT Account" }),
+  ).toHaveCount(1);
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("plan-a");
+  await expect(page.getByRole("option", { name: "Plan B" })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Model" })).toHaveCount(0);
+  await expect(page.getByLabel("API key")).toHaveCount(0);
+  await approveTutor(page);
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log).toContainText("Alpha");
+  await expect(log).not.toContainText("beta");
+  await page.evaluate(() =>
+    (
+      window as unknown as { releaseChatGptDelta: () => void }
+    ).releaseChatGptDelta(),
+  );
+  await expect(log).toContainText("Alpha beta.");
+  await expect(log).not.toContainText("Unfinished reply");
+  const calls = await recordedCalls(page);
+  const ask = calls.filter((call) => call.command === "chatgpt_ask");
+  expect(ask).toHaveLength(1);
+  const request = ask[0]?.args.request as {
+    model: string;
+    consent: boolean;
+    active_assessment: boolean;
+    text: string;
+  };
+  expect(request.model).toBe("plan-a");
+  expect(request.consent).toBe(true);
+  expect(request.active_assessment).toBe(false);
+  expect(request.text).toContain("Explain slope with a hint.");
+  expect(request.text).toContain("assignment: Graphing lines");
+  expect(request.text).not.toContain("possible");
+  expect(Object.keys(request).sort()).toEqual([
+    "active_assessment",
+    "consent",
+    "mode",
+    "model",
+    "text",
+  ]);
+  for (const command of [
+    "ask",
+    "has_key",
+    "set_key",
+    "settings",
+    "save_settings",
+  ]) {
+    expect(calls.map((call) => call.command)).not.toContain(command);
+  }
+  expect(JSON.stringify(calls)).not.toMatch(/sk-|api[_-]?key|bearer|refresh/i);
+});
+
+test("an exhausted ChatGPT allowance does not call the paid API", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-limit");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "plan allowance is used up",
+  );
+  await expect(page.getByRole("alert")).toContainText(
+    "will not send this request through a paid API",
+  );
+  await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
+    "chatgpt-account",
+  );
+  await expect(page.getByLabel("API key")).toHaveCount(0);
+  await expect(page.getByText("Unfinished reply")).toHaveCount(0);
+  const calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).toContain("chatgpt_ask");
+  for (const command of [
+    "ask",
+    "has_key",
+    "set_key",
+    "settings",
+    "save_settings",
+  ]) {
+    expect(calls.map((call) => call.command)).not.toContain(command);
+  }
+});
+
+test("an incomplete ChatGPT stream stays unfinished", async ({ page }) => {
+  await bootDesktopTutor(page, "account-incomplete");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await expect(log).toContainText("Partial reply");
+  await expect(log).toContainText("Unfinished reply");
+  await expect(page.getByRole("alert")).toContainText(
+    "ended before the reply was finished",
+  );
+  await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
+    "chatgpt-account",
+  );
+  const calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).not.toContain("ask");
+});
+
+test("API-key and Ollama tutors still use ask", async ({ page }) => {
+  await bootDesktopTutor(page, "api");
+  await expect(
+    page.getByRole("option", { name: "ChatGPT Account" }),
+  ).toHaveCount(0);
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await expect(log).toContainText("Reply from openai");
+  await page.getByLabel("Provider", { exact: true }).selectOption("ollama");
+  await page.getByLabel("Request").fill("Explain slope with a hint.");
+  await page.getByRole("radio", { name: "Not an active test or quiz" }).check();
+  await page.getByRole("checkbox", { name: /Send only the text/ }).check();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log).toContainText("Reply from ollama");
+  const calls = await recordedCalls(page);
+  const asks = calls.filter((call) => call.command === "ask");
+  expect(
+    asks.map(
+      (call) =>
+        (call.args.request as { route: { provider: string } }).route.provider,
+    ),
+  ).toEqual(["openai", "ollama"]);
+  const settings = calls.filter((call) => call.command === "settings");
+  expect(
+    settings.map((call) => (call.args.route as { provider: string }).provider),
+  ).toEqual(["openai", "ollama"]);
+  expect(calls.map((call) => call.command)).not.toContain("chatgpt_ask");
+  expect(calls.map((call) => call.command)).not.toContain("has_key");
+  expect(calls.map((call) => call.command)).not.toContain("set_key");
 });
 
 test("empty desk and reduced motion are explicit", async ({ page }) => {
