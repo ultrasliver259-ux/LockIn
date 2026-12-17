@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { grade, importExport, prioritize } from "../core/index.ts";
+import type { Course } from "@lockin/core";
 import {
   adapters,
   assignmentContext,
@@ -395,21 +396,55 @@ test("a later CSV table is checked: rosters and new schemas save nothing", async
     "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nName,Assignment,Score\nSynthetic A,Quiz,9\n";
   const otherSchema =
     "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nAssignment,Course,Possible,Score\nQuiz 2,Math,10,9\n";
+  const base = "Course,Assignment,Score,Possible\nMath,Quiz,8,10\n";
+  const cases: [string, string][] = [
+    [roster, "MULTIPLE_STUDENTS"],
+    [nameRoster, "MULTIPLE_STUDENTS"],
+    [otherSchema, "AMBIGUOUS_RECORDS"],
+    // A numeric label does not hide an identity header, wider or same width.
+    [
+      base +
+        "Student,Assignment,Score,Possible,2026\nSynthetic A,Quiz,9,10,1\n",
+      "MULTIPLE_STUDENTS",
+    ],
+    [
+      base + "Student,Assignment,Score,2026\nSynthetic A,Quiz,9,10\n",
+      "MULTIPLE_STUDENTS",
+    ],
+    // Header positions are compared, blanks included.
+    [
+      base + "Course,Assignment,,Score,Possible\nMath,Exam,90,10,100\n",
+      "AMBIGUOUS_RECORDS",
+    ],
+    [base + "Course,,Score,Possible\nMath,,10,100\n", "AMBIGUOUS_RECORDS"],
+    [
+      base + "Course,Assignment,Score,2026\nMath,Exam,9,10\n",
+      "AMBIGUOUS_RECORDS",
+    ],
+    // Rows wider than the header cannot be mapped.
+    [base + "Math,Exam,90,10,100\n", "AMBIGUOUS_RECORDS"],
+  ];
   for (const adapter of [googleClassroom, infiniteCampus, jupiterEd]) {
-    await zeroSaves(adapter, roster, "MULTIPLE_STUDENTS");
-    await zeroSaves(adapter, nameRoster, "MULTIPLE_STUDENTS");
-    await zeroSaves(adapter, otherSchema, "AMBIGUOUS_RECORDS");
+    let saved: readonly Course[] = [];
+    await importExport(new File([base], "x"), adapter, signal, async (c) => {
+      saved = c;
+    });
+    const before = JSON.stringify(saved);
+    for (const [text, reason] of cases) {
+      await zeroSaves(adapter, text, reason);
+      assert.equal(JSON.stringify(saved), before);
+    }
   }
   // An exact repeat of the header is dropped, and identity words in data
   // cells are not mistaken for a header.
   const r = await run(
     jupiterEd,
     "Course,Assignment,Score,Possible\nMath,Quiz,8,10\nCourse,Assignment,Score,Possible\n" +
-      "Math,Student,9,10\nMath,Name,,\n",
+      "Math,Student,9,10\nMath,Name,,\nMath,Student email draft,7,10,\n",
   );
   assert.deepEqual(
     r.courses.flatMap((c) => c.assignments.map((a) => a.title)),
-    ["Quiz", "Student"],
+    ["Quiz", "Student", "Student email draft"],
   );
 });
 

@@ -84,30 +84,57 @@ export async function analyzeCsv(
   return finish(source, "csv", raws, warnings, opts);
 }
 
+// Trailing blank cells are dropped, but every inner position is kept, so a
+// moved or inserted blank column changes the key.
+function trimEnd(r: string[]) {
+  let n = r.length;
+  while (n > 0 && !r[n - 1].trim()) n--;
+  return r.slice(0, n);
+}
 const headerKey = (r: string[]) =>
-  JSON.stringify(r.map((c) => c.trim().toLowerCase()).filter(Boolean));
+  JSON.stringify(trimEnd(r).map((c) => c.trim().toLowerCase()));
 
-/** A row is header-like when at least two whole cells are known header
- * names (gradebook fields or person identifiers) and no cell is numeric.
- * Single words inside data cells never count. */
-function isHeaderLike(r: string[]) {
-  const named = Object.keys(mapHeader(r)).length + identityCells(r);
-  return named >= 2 && !r.some((c) => parseNumber(c) !== null);
+/** A person-identifying cell next to an assignment or grade header is a
+ * roster header, whatever else the row holds. A data row may contain one
+ * identity word (an assignment titled "Student"), but its other cells are
+ * values, not grade header names. */
+function isRosterHeader(r: string[]) {
+  const c = mapHeader(r);
+  return (
+    identityCells(r) > 0 &&
+    (c.title !== undefined ||
+      c.score !== undefined ||
+      c.possible !== undefined ||
+      c.percent !== undefined)
+  );
 }
 
-/** Returns the data rows after the header. A CSV holds one table: a later
- * header that names a person means a roster, and any other new header
- * would be misread with the first column mapping, so both reject the file.
- * An exact repeat of the first header (pasted twice) is dropped. */
+/** A row is header-like when at least two whole cells, and more than half
+ * of its non-blank cells, are known header names. */
+function isHeaderLike(r: string[]) {
+  const named = Object.keys(mapHeader(r)).length + identityCells(r);
+  const filled = r.filter((c) => c.trim()).length;
+  return named >= 2 && named * 2 > filled;
+}
+
+/** Returns the data rows after the header. A CSV holds exactly one table:
+ * - a later roster header rejects the file (MULTIPLE_STUDENTS);
+ * - any other new header, or a row wider than the header, would be read
+ *   with the wrong column mapping, so it rejects the file
+ *   (AMBIGUOUS_RECORDS);
+ * - an exact repeat of the first header (pasted twice) is dropped. */
 function laterRows(rows: string[][], headerAt: number) {
-  const first = headerKey(rows[headerAt]);
+  const head = rows[headerAt];
+  const first = headerKey(head);
+  const width = trimEnd(head).length;
   const out: string[][] = [];
   for (const r of rows.slice(headerAt + 1)) {
+    if (isRosterHeader(r)) throw new ExportError("MULTIPLE_STUDENTS");
     if (isHeaderLike(r)) {
-      assertNotRoster(r, mapHeader(r));
       if (headerKey(r) !== first) throw new ExportError("AMBIGUOUS_RECORDS");
       continue;
     }
+    if (trimEnd(r).length > width) throw new ExportError("AMBIGUOUS_RECORDS");
     out.push(r);
   }
   return out;
