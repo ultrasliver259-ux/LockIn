@@ -65,3 +65,17 @@ test("unknown header cells are shown only as placeholders", async () => {
   assert.match(summary, /<other> \| assignment \| score/);
   assert.match(summary, /Parse: skipped/);
 });
+
+test("column kinds and page counts describe layout without content", async () => {
+  const summary = await inspectExport(
+    "<!doctype html><tl-grade-row><table><tr><td>Synthetic heading row</td></tr>" +
+      "<tr><td>Synthetic Essay</td><td>12/04/2026</td><td>18/20</td><td>A-</td></tr></table>" +
+      '<iframe src="page_files/home.html"></iframe>',
+  );
+  assert.match(summary, /col 2: date=1/);
+  assert.match(summary, /col 3: fraction=1/);
+  assert.match(summary, /col 4: letter=1/);
+  assert.match(summary, /frames: 1 \(local files: 1\)/);
+  assert.match(summary, /custom elements: tl-grade-row=1/);
+  assert.ok(!/Synthetic|Essay|home\.html|page_files/.test(summary));
+});
