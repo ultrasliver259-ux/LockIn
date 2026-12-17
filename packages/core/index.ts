@@ -5,7 +5,7 @@ export type Assignment = {
   due: number | null;
   possible: number;
 } & (
-  | { status: "pending" | "missing" }
+  | { status: "pending" | "missing" | "submitted" }
   | { status: "graded" | "bonus"; earned: number }
 );
 export interface Course {
@@ -24,7 +24,7 @@ export function grade(course: Course): number | null {
   for (const a of course.assignments) {
     if (!Object.hasOwn(course.weights, a.category))
       throw Error("Unknown category");
-    if (a.status === "pending") continue;
+    if (a.status === "pending" || a.status === "submitted") continue;
     const t = totals.get(a.category) ?? { earned: 0, possible: 0 };
     if (a.status !== "bonus") t.possible += positive(a.possible);
     if ("earned" in a) {
@@ -125,3 +125,4 @@ export const demo: Course[] = [
 ];
 export { assertCourses } from "./validate.ts";
 export { importExport, normalizedJson, type ExportParser } from "./import.ts";
+export * from "./metadata.ts";

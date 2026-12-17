@@ -55,7 +55,9 @@ export function assertCourses(data: unknown): asserts data is Course[] {
         if (a.earned !== 0 && !positive(a.earned))
           throw Error("INVALID_COURSE");
       } else if (
-        (a.status !== "pending" && a.status !== "missing") ||
+        (a.status !== "pending" &&
+          a.status !== "missing" &&
+          a.status !== "submitted") ||
         "earned" in a
       )
         throw Error("INVALID_COURSE");

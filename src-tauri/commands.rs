@@ -1,0 +1,16 @@
+&[
+    "list_courses",
+    "save_courses",
+    "usage",
+    "set_key",
+    "ask",
+    "delete_course",
+    "has_key",
+    "settings",
+    "save_settings",
+    "pending",
+    "release_unbilled",
+    "save_import",
+    "import_metadata",
+    "replace_source",
+]

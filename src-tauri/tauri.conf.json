@@ -9,8 +9,9 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "LockIn", "width": 1024, "height": 720 }],
+    "windows": [{ "label": "main", "title": "LockIn", "width": 1024, "height": 720 }],
     "security": {
+      "capabilities": ["main-local"],
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
     }
   },

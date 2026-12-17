@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
+pub mod imports;
 pub mod tutor;
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub struct Store(Mutex<Connection>);
@@ -54,7 +55,7 @@ impl Course {
                         a.possible > 0.
                     })
                     && match a.status.as_str() {
-                        "missing" | "pending" => a.earned.is_none(),
+                        "missing" | "pending" | "submitted" => a.earned.is_none(),
                         "bonus" | "graded" => a.earned.is_some_and(|e| e >= 0.),
                         _ => false,
                     }
@@ -158,28 +159,41 @@ impl Store {
         self.0.lock().map_err(|_|DB)?.execute("UPDATE usage SET tokens=0,micros=0 WHERE id=? AND tokens IS NULL AND created<=unixepoch()-120",[id]).map(|n|n==1).map_err(|_|DB)
     }
 
-    pub fn open(conn: Connection) -> rusqlite::Result<Self> {
-        if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? > 2 {
+    pub fn open(mut conn: Connection) -> rusqlite::Result<Self> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let version = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        if !(0..=3).contains(&version) {
             return Err(rusqlite::Error::InvalidQuery);
         }
-        conn.execute_batch(include_str!("../schema.sql"))?;
+        if version < 2 {
+            tx.execute_batch(include_str!("../schema.sql"))?;
+        }
+        if version < 3 {
+            tx.execute_batch(include_str!("../migration-v3.sql"))?;
+        }
+        tx.commit()?;
         Ok(Self(Mutex::new(conn)))
     }
     pub fn save(&self, courses: Vec<Course>) -> Result<()> {
         let mut db = self.0.lock().map_err(|_| DB)?;
         let tx = db.transaction().map_err(|_| DB)?;
+        Self::upsert(&tx, &courses)?;
+        tx.commit().map_err(|_| DB)
+    }
+    fn upsert(tx: &rusqlite::Transaction<'_>, courses: &[Course]) -> Result<()> {
         let mut ids = std::collections::HashSet::new();
         for c in courses {
             if !c.valid() || !ids.insert(c.id.clone()) {
                 return Err("INVALID_COURSE");
             }
             tx.execute(
-                "INSERT OR REPLACE INTO courses VALUES (?,?)",
-                params![c.id, serde_json::to_string(&c).map_err(|_| DB)?],
+                "INSERT INTO courses(id,snapshot) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot",
+                params![c.id, serde_json::to_string(c).map_err(|_| DB)?],
             )
             .map_err(|_| DB)?;
         }
-        tx.commit().map_err(|_| DB)
+        Ok(())
     }
     pub fn courses(&self) -> Result<Vec<Course>> {
         let db = self.0.lock().map_err(|_| DB)?;
@@ -271,7 +285,7 @@ mod tests {
             }
         );
         let conn = reopened.0.into_inner().unwrap();
-        conn.execute_batch("PRAGMA user_version=3").unwrap();
+        conn.execute_batch("PRAGMA user_version=4").unwrap();
         assert!(Store::open(conn).is_err());
     }
     #[test]
