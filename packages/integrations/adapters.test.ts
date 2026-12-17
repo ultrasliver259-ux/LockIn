@@ -781,6 +781,38 @@ test("a saved Jupiter class Grades page imports with its categories", async () =
   importPayload(r);
 });
 
+test("Jupiter IDs stay the same when a title or due date changes", async () => {
+  const page = fixture("jupiter-classpage.html");
+  const ids = async (text: string) => {
+    const [c] = (await run(jupiterEd, text)).courses;
+    return [c.id, ...c.assignments.map((a) => a.id)];
+  };
+  const before = await ids(page);
+  assert.deepEqual(before, [
+    "jupitered:jc10000002",
+    "ja10000011",
+    "ja10000012",
+    "ja10000013",
+  ]);
+  // Renamed class, renamed assignment and moved due date: same IDs.
+  const edited = page
+    .replace(/Synthetic Geometry-A<\/div>/, "Synthetic Geometry Honors-A</div>")
+    .replace("Synthetic homework 1", "Synthetic homework 1 (revised)")
+    .replace("<td>12/8</td>", "<td>12/9</td>");
+  assert.notEqual(edited, page);
+  assert.deepEqual(await ids(edited), before);
+  // Without goassign numbers, IDs fall back to the content hash.
+  const plain = page.replace(/ click="goassign\(\d+\)"/g, "");
+  assert.ok((await ids(plain)).slice(1).every((id) => !id.startsWith("ja")));
+  // Other platforms never read goassign numbers.
+  const campus =
+    "<!doctype html><h2>Synthetic Algebra</h2><table>" +
+    "<tr><th>Assignment</th><th>Score</th></tr>" +
+    '<tr click="goassign(10000099)"><td>Quiz</td><td>8/10</td></tr></table>';
+  const r = await run(infiniteCampus, campus);
+  assert.notEqual(r.courses[0].assignments[0].id, "ja10000099");
+});
+
 test("a Worth column rescales only on a Jupiter Grades page", async () => {
   const points = (r: ImportReport) =>
     r.courses[0].assignments.map((a) => [

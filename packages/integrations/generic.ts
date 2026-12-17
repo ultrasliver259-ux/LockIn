@@ -196,7 +196,12 @@ export async function analyzeHtml(
   text: string,
   source: string,
   opts: ParseOptions,
-  hints: { courseTitle?: string | null; jupiterGrades?: boolean } = {},
+  hints: {
+    courseTitle?: string | null;
+    /** Platform number for the page's one class (Jupiter class1). */
+    courseId?: string | null;
+    jupiterGrades?: boolean;
+  } = {},
 ): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
@@ -220,7 +225,12 @@ export async function analyzeHtml(
     "Imported course";
   const ensureCourse = () => {
     if (!course) {
-      course = { title: fallbackTitle, weights: {}, assignments: [] };
+      course = {
+        nativeId: hints.courseId ?? null,
+        title: fallbackTitle,
+        weights: {},
+        assignments: [],
+      };
       raws.push(course);
     }
     return course;
@@ -291,15 +301,20 @@ export async function analyzeHtml(
         wi >= 0
           ? { col: wi, spansNext: (block.spans[at]?.[wi] ?? 1) >= 2 }
           : undefined;
-      for (const r of rows) {
+      rows.forEach((r, i) => {
         const a = rowToAssignment(
           r,
           cols,
           { now, warnings, category, worth },
           c.title,
         );
-        if (a) c.assignments.push(a);
-      }
+        if (!a) return;
+        // Jupiter's goassign(N) number keeps an assignment's ID stable when
+        // its title or due date changes.
+        const ref = hints.jupiterGrades ? block.refs[at + 1 + i] : null;
+        if (ref && !a.nativeId) a.nativeId = `ja${ref}`;
+        c.assignments.push(a);
+      });
     } else {
       // A category summary without a header: "Quizzes | B | 85% | … |
       // 20.0% of grade". Rows without such a cell (a term total) are skipped.
