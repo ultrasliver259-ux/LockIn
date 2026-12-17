@@ -166,6 +166,24 @@ export function headerRow(rows: string[][]) {
   return 0;
 }
 
+const GRADE_SHARE = /^(\d{1,3}(?:\.\d+)?)\s*%\s+of\s+(?:the\s+)?grade$/i;
+
+/** Category weights from rows whose first cell names the category and
+ * another cell reads "N% of grade". */
+export function gradeShares(rows: string[][]): [string, number][] {
+  const out: [string, number][] = [];
+  for (const r of rows) {
+    const name = cleanText(r[0] ?? "", 80);
+    const share = r
+      .slice(1)
+      .map((c) => GRADE_SHARE.exec(c.trim()))
+      .find(Boolean);
+    if (name && share && +share[1] <= 100 && !/^total$/i.test(name))
+      out.push([name, +share[1]]);
+  }
+  return out;
+}
+
 /** How analyzeHtml treats a heading. Exported for the inspect script. */
 export function headingKind(text: string) {
   if (/^attendance\b/i.test(text) || GENERIC_HEADINGS.test(text))
@@ -178,6 +196,7 @@ export async function analyzeHtml(
   text: string,
   source: string,
   opts: ParseOptions,
+  hints: { courseTitle?: string | null; jupiterGrades?: boolean } = {},
 ): Promise<ImportReport> {
   checkSize(text);
   opts.signal.throwIfAborted();
@@ -196,7 +215,9 @@ export async function analyzeHtml(
   let courseLevel = 0;
   let category: string | null = null;
   const fallbackTitle =
-    cleanText(doc.title.replace(/\s*[|–-].*$/, "")) || "Imported course";
+    hints.courseTitle ||
+    cleanText(doc.title.replace(/\s*[|–-].*$/, "")) ||
+    "Imported course";
   const ensureCourse = () => {
     if (!course) {
       course = { title: fallbackTitle, weights: {}, assignments: [] };
@@ -261,14 +282,31 @@ export async function analyzeHtml(
         continue;
       }
       const c = ensureCourse();
+      // Only a Jupiter Grades page has a Worth column with a known meaning.
+      const wi = hints.jupiterGrades
+        ? head.findIndex((h) => /^worth$/i.test(h.trim()))
+        : -1;
+      // The next cell belongs to Worth only if the header cell spans it.
+      const worth =
+        wi >= 0
+          ? { col: wi, spansNext: (block.spans[at]?.[wi] ?? 1) >= 2 }
+          : undefined;
       for (const r of rows) {
         const a = rowToAssignment(
           r,
           cols,
-          { now, warnings, category },
+          { now, warnings, category, worth },
           c.title,
         );
         if (a) c.assignments.push(a);
+      }
+    } else {
+      // A category summary without a header: "Quizzes | B | 85% | … |
+      // 20.0% of grade". Rows without such a cell (a term total) are skipped.
+      const shares = gradeShares(block.rows);
+      if (shares.length) {
+        const c = ensureCourse();
+        for (const [name, w] of shares) c.weights![name] = w;
       }
     }
   }

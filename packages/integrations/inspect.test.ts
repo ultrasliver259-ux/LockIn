@@ -9,6 +9,9 @@ import { knownHeader } from "./tabular.ts";
 
 // Status values double as the summary's own vocabulary ("graded=4").
 const STATUS_WORDS = new Set(["graded", "missing", "pending", "submitted"]);
+// A Jupiter page's title is just "Jupiter", part of the platform name the
+// summary prints.
+const PLATFORM_WORDS = new Set(["jupiter"]);
 
 const dir = new URL("./fixtures/", import.meta.url);
 
@@ -37,7 +40,8 @@ function sensitiveText(name: string, text: string): string[] {
         s.length >= 3 &&
         !/^[\d.,%/\s-]+$/.test(s) &&
         !knownHeader(s) &&
-        !STATUS_WORDS.has(s.toLowerCase()),
+        !STATUS_WORDS.has(s.toLowerCase()) &&
+        !PLATFORM_WORDS.has(s.toLowerCase()),
     );
 }
 
@@ -75,7 +79,7 @@ test("column kinds and page counts describe layout without content", async () =>
   assert.match(summary, /col 2: date=1/);
   assert.match(summary, /col 3: fraction=1/);
   assert.match(summary, /col 4: letter=1/);
-  assert.match(summary, /frames: 1 \(local files: 1\)/);
+  assert.match(summary, /frames: 1 \(with a source: 1; local files: 1\)/);
   assert.match(summary, /custom elements: tl-grade-row=1/);
   assert.ok(!/Synthetic|Essay|home\.html|page_files/.test(summary));
 });

@@ -199,6 +199,10 @@ export interface Context {
   category?: string | null;
   now: number;
   warnings: Warnings;
+  /** Jupiter Grades pages only: the Worth column, the points an assignment
+   * counts for ("8 / 10" worth "× 20" is 16 of 20). Set by the caller from
+   * the page layout, never from a header name alone. */
+  worth?: { col: number; spansNext: boolean };
 }
 
 const cell = (row: string[], i: number | undefined) =>
@@ -221,6 +225,20 @@ function saysTurnedIn(status: string) {
         .trim(),
     )
     .some((s) => TURNED_IN_LABEL.test(s));
+}
+
+const WORTH = /^(?:[×x*]\s*)?(\d{1,5}(?:\.\d+)?)$/i;
+
+/** A Worth value such as "× 20" or "20". Jupiter's Worth header spans two
+ * columns, with the × sign and the number in separate cells; the next cell
+ * is read only then, and only after a lone sign. A blank cell is no value. */
+function worthOf(row: string[], w: Context["worth"]): number | null {
+  if (!w) return null;
+  const here = cell(row, w.col);
+  const text =
+    w.spansNext && /^[×x*]$/i.test(here) ? cell(row, w.col + 1) : here;
+  const m = WORTH.exec(text);
+  return m && +m[1] > 0 ? +m[1] : null;
 }
 
 export function rowToAssignment(
@@ -274,6 +292,15 @@ export function rowToAssignment(
     earned = Math.round(score.value * possible) / 100;
   } else if (score.kind === "other") {
     ctx.warnings.add("NON_NUMERIC_SCORE", courseTitle, title);
+  }
+  // Rescale to the points the assignment is worth.
+  const worth = worthOf(row, ctx.worth);
+  if (worth !== null) {
+    if (possible !== null && possible > 0) {
+      if (earned !== null)
+        earned = Math.round((earned / possible) * worth * 100) / 100;
+      possible = worth;
+    } else if (possible === null && earned === null) possible = worth;
   }
   // Extra credit needs explicit evidence: a flag, an extra-credit category or
   // status, an extra-credit title, or points scored against an explicit 0.
