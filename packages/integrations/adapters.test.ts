@@ -735,6 +735,120 @@ test("saved portal tables may open with a title row above the header", async () 
   );
 });
 
+test("a saved Jupiter class Grades page imports with its categories", async () => {
+  const page = fixture("jupiter-classpage.html");
+  assert.equal(detectAdapter(page), jupiterEd);
+  const r = await run(jupiterEd, page);
+  assert.equal(r.courses.length, 1);
+  const [c] = r.courses;
+  // The class name comes from the class header box. The student's name in
+  // the top tab and the print-only cell is never used.
+  assert.equal(c.title, "Synthetic Geometry-A");
+  assert.deepEqual(c.weights, { Homework: 40, Tests: 60 });
+  // Header cells span several columns; Category still lines up. Scores are
+  // rescaled to the points in the Worth column.
+  assert.deepEqual(
+    c.assignments.map((a) => [
+      a.title,
+      a.category,
+      a.status,
+      "earned" in a ? a.earned : null,
+      a.possible,
+      a.due,
+    ]),
+    [
+      [
+        "Synthetic homework 1",
+        "Homework",
+        "graded",
+        18, // 9 / 10, worth 20 points
+        20,
+        endOfDay(2026, 12, 3),
+      ],
+      [
+        "Synthetic homework 2",
+        "Homework",
+        "missing",
+        null,
+        30, // marked out of 15, worth 30 points
+        endOfDay(2026, 12, 5),
+      ],
+      ["Synthetic test 1", "Tests", "graded", 40, 50, endOfDay(2026, 12, 8)],
+    ],
+  );
+  const json = JSON.stringify(r);
+  assert.doesNotMatch(json, /SAMPLE|Synthetic Teacher|Period 2|Valley/);
+  importPayload(r);
+});
+
+test("a Worth column rescales only on a Jupiter Grades page", async () => {
+  const points = (r: ImportReport) =>
+    r.courses[0].assignments.map((a) => [
+      "earned" in a ? a.earned : null,
+      a.possible,
+    ]);
+  // Blank Worth next to a numeric column: nothing is rescaled.
+  const csv =
+    "Course,Assignment,Score,Worth,Possible\n" +
+    "Math,Quiz,8/10,,100\n" +
+    "Math,Test,6/10,,10\n";
+  for (const adapter of [infiniteCampus, jupiterEd])
+    assert.deepEqual(points(await run(adapter, csv)), [
+      [8, 10],
+      [6, 10],
+    ]);
+  // A filled Worth column outside a Jupiter Grades page is not read.
+  const csvFilled = csv.replace(",,100", ",20,100").replace(",,10", ",20,10");
+  for (const adapter of [infiniteCampus, jupiterEd])
+    assert.deepEqual(points(await run(adapter, csvFilled)), [
+      [8, 10],
+      [6, 10],
+    ]);
+  const table =
+    "<!doctype html><h2>Synthetic Algebra</h2><table>" +
+    "<tr><th>Assignment</th><th>Score</th><th>Worth</th><th>Possible</th></tr>" +
+    "<tr><td>Quiz</td><td>8/10</td><td>× 20</td><td>100</td></tr></table>";
+  assert.deepEqual(points(await run(infiniteCampus, table)), [[8, 10]]);
+  // On a Jupiter Grades page, a blank Worth cell is not filled from the
+  // next column.
+  const page = fixture("jupiter-classpage.html").replace(
+    /<td>×<\/td>(\s*)<td>50<\/td>/,
+    "<td></td>$1<td>99</td>",
+  );
+  assert.notEqual(page, fixture("jupiter-classpage.html"));
+  const r = await run(jupiterEd, page);
+  assert.deepEqual(byTitle(r, "Synthetic Geometry-A", "Synthetic test 1"), {
+    ...byTitle(r, "Synthetic Geometry-A", "Synthetic test 1"),
+    earned: 40,
+    possible: 50,
+  });
+});
+
+test("Worth reads the next cell only across a real colspan", async () => {
+  const jupiter = (header: string) =>
+    '<!doctype html><title>Jupiter</title><form name="form1">' +
+    '<input type="hidden" name="from" value="grades">' +
+    '<table><tr><td class="wide"><div class="big">Synthetic Algebra-A</div></td></tr></table>' +
+    `<table><tr><th>Assignment</th><th>Score</th>${header}</tr>` +
+    "<tr><td>Quiz</td><td>8/10</td><td>×</td><td>100</td></tr>" +
+    "<tr><td>Test</td><td>6/10</td><td></td><td>10</td></tr></table></form>";
+  const points = async (page: string) =>
+    (await run(jupiterEd, page)).courses[0].assignments.map((a) => [
+      "earned" in a ? a.earned : null,
+      a.possible,
+    ]);
+  // An ordinary blank header cell after Worth: the next column is separate.
+  assert.deepEqual(await points(jupiter("<th>Worth</th><th></th>")), [
+    [8, 10],
+    [6, 10],
+  ]);
+  // Worth spanning two columns: "×" and the number are one value.
+  assert.deepEqual(await points(jupiter('<th colspan="2">Worth</th>')), [
+    [80, 100],
+    [6, 10],
+  ]);
+});
+
 test("an attendance-only page yields no invented course", async () => {
   await zeroSaves(
     infiniteCampus,

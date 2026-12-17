@@ -36,3 +36,10 @@ export {
   type ContextRequest,
 } from "./ai-context.ts";
 export { cleanText } from "./normalize.ts";
+export { identifyPage, type PageInfo, type PageKind } from "./pages.ts";
+export {
+  parseSchedule,
+  type ScheduleEntry,
+  type ScheduleReport,
+  type ScheduleTerm,
+} from "./schedule.ts";

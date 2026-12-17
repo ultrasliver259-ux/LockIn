@@ -4,7 +4,14 @@
 
 export type Block =
   | { type: "heading"; level: number; text: string }
-  | { type: "table"; caption: string; rows: string[][] };
+  | {
+      type: "table";
+      caption: string;
+      rows: string[][];
+      /** Parallel to rows: each cell's colspan where the cell starts, and 0
+       * for a column covered by the cell before it. A blank cell is 1. */
+      spans: number[][];
+    };
 
 export interface HtmlDoc {
   title: string;
@@ -70,7 +77,9 @@ export function readHtml(src: string): HtmlDoc {
   type T = {
     caption: string;
     rows: string[][];
+    spans: number[][];
     cell: string | null;
+    span: number;
     inCaption: boolean;
   };
   const tables: T[] = [];
@@ -81,10 +90,22 @@ export function readHtml(src: string): HtmlDoc {
     else if (top()?.inCaption) top().caption += text;
     else if (top() && top().cell !== null) top().cell += text;
   };
+  const newRow = (t: T) => {
+    t.rows.push([]);
+    t.spans.push([]);
+  };
   const closeCell = (t: T) => {
     if (t.cell === null) return;
-    if (!t.rows.length) t.rows.push([]);
-    t.rows[t.rows.length - 1].push(clean(t.cell));
+    if (!t.rows.length) newRow(t);
+    const row = t.rows[t.rows.length - 1];
+    const spans = t.spans[t.spans.length - 1];
+    row.push(clean(t.cell));
+    spans.push(t.span);
+    // A cell spanning several columns keeps later cells under their header.
+    for (let i = 1; i < t.span; i++) {
+      row.push("");
+      spans.push(0);
+    }
     t.cell = null;
   };
   const re = /<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)|</g;
@@ -107,15 +128,24 @@ export function readHtml(src: string): HtmlDoc {
       flushHeading();
     } else if (tag === "table") {
       if (!closing)
-        tables.push({ caption: "", rows: [], cell: null, inCaption: false });
+        tables.push({
+          caption: "",
+          rows: [],
+          spans: [],
+          cell: null,
+          span: 1,
+          inCaption: false,
+        });
       else {
         const t = tables.pop();
         if (t) {
           closeCell(t);
+          const keep = t.rows.map((r) => r.some((c) => c !== ""));
           blocks.push({
             type: "table",
             caption: clean(t.caption),
-            rows: t.rows.filter((r) => r.some((c) => c !== "")),
+            rows: t.rows.filter((_, i) => keep[i]),
+            spans: t.spans.filter((_, i) => keep[i]),
           });
         }
       }
@@ -124,12 +154,13 @@ export function readHtml(src: string): HtmlDoc {
       if (tag === "caption") t.inCaption = !closing;
       else if (tag === "tr") {
         closeCell(t);
-        if (!closing) t.rows.push([]);
+        if (!closing) newRow(t);
       } else if (tag === "td" || tag === "th") {
         closeCell(t);
         if (!closing) {
-          if (!t.rows.length) t.rows.push([]);
+          if (!t.rows.length) newRow(t);
           t.cell = "";
+          t.span = colspan(attrs);
         }
       }
     }
@@ -143,6 +174,11 @@ export function readHtml(src: string): HtmlDoc {
     if (text) blocks.push({ type: "heading", level: heading.level, text });
     heading = null;
   }
+}
+
+function colspan(attrs: string) {
+  const m = /\bcolspan\s*=\s*["']?(\d{1,3})/i.exec(attrs);
+  return m ? Math.min(Math.max(+m[1], 1), 20) : 1;
 }
 
 function ariaLevel(attrs: string) {
