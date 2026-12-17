@@ -128,7 +128,7 @@ export function explain(code: string, provider?: ProviderId) {
     PLAN_LIMIT: {
       title: "The ChatGPT plan allowance is used up",
       detail:
-        "This request was not sent. The ChatGPT plan allowance is used up. Reset the allowance or upgrade the plan in ChatGPT Settings → Usage. LockIn will not send this request through a paid API.",
+        "The ChatGPT plan allowance is used up, so there is no reply. Reset the allowance or upgrade the plan in ChatGPT Settings → Usage. LockIn will not send this request through a paid API.",
     },
     PLAN_RATE_LIMITED: {
       title: "ChatGPT is limiting requests",
