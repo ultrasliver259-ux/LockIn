@@ -73,3 +73,52 @@ Signing gives the file a verifiable publisher, and SmartScreen reputation builds
 Tauri supports signing on Windows through `bundle.windows` (`certificateThumbprint` or `signCommand`). Signing secrets must live in the CI secret store, never in the repository.
 
 Check current eligibility and pricing with each provider before choosing.
+
+## Investigation record: ARM64 detection of 2026-12-17
+
+**Reported by Daniel from Windows Security:**
+- `Behavior:Win32/DefenseEvasion.A!ml`, threat ID 2147738096, severity ID 5.
+- Resource `lockin-smoke-ARM64/lockin.exe`.
+- Detected twice, at 2026-12-17 07:38:31 and 07:38:44 UTC (23:38 PST on 2026-12-16).
+- Associated process `C:\Windows\explorer.exe`. Both actions succeeded, so the file was quarantined.
+
+`Behavior:` means the detection came from run-time behavior monitoring, not from a file signature. `!ml` means a machine-learning model made the verdict.
+
+### Which build
+
+Four ARM64 smoke artifacts existed before 07:38:31 UTC. All four use the same desktop dependencies, including `open` 5.4.5. They differ only in app code.
+
+| PR head | Run | Built commit (merge) | Artifact created (UTC) | Zip SHA-256 |
+|---|---|---|---|---|
+| `18912d1` (#25) | 50000373300 | `c1dc217` | 07:32:45 | `7a3b618d40c4b2ebe1a95b4ae533bd95f8ce38a259c2948735cde77fc8efc520` |
+| `df95076` (#25) | 49998733401 | `836858a` | 07:18:27 | `d34c45cf0c412fcd7908c0007913b5fb416c4c62b2861470c52d3f60ab4cb22a` |
+| `412153c` (#23) | 49994029075 | `efa4bc6` | 06:49:10 | `fcc2c8d01acdd6b1a8a510ce6077b0664926e957e91b9f396fcc600a2bb18468` |
+| `d6f1765` (#23) | 49993139250 | `b5c4897` | 06:43:17 | `180e160d712fc91b5095ac3fe239bc03b6b79a68d01c8f3ce98e63d1ad24d0a8` |
+
+To identify the build, hash the downloaded zip if it is still in Downloads: `Get-FileHash .\lockin-smoke-ARM64.zip -Algorithm SHA256`. Match the result against the table. Do not extract or run anything.
+
+### Code path that matches the category
+
+`chatgpt.rs` opens the sign-in page with `open::that_detached`. With default features on Windows, `open` 5.4.5 starts a **hidden PowerShell** to do this:
+- `powershell.exe -NoProfile -NonInteractive -Command <inline script>`, with `CREATE_NO_WINDOW`.
+- The URL is passed in the `OPEN_RS_TARGET` environment variable.
+- If that fails, it falls back to `explorer.exe <url>`.
+
+Source: `open-5.4.5/src/windows.rs` and `src/powershell.ps1`. An unsigned, newly seen executable starting a hidden script interpreter with an inline command matches common defense-evasion heuristics. These are MITRE ATT&CK T1059.001 (PowerShell) and T1564.003 (hidden window).
+
+This is the only place in the desktop code that starts a process. Nothing else in `src-tauri/src` uses `std::process` or `Command`. WebView2 starts its own `msedgewebview2.exe` children.
+
+**Not yet confirmed as the trigger.** That needs the Defender event detail, especially whether the detection fired at app launch or when "Connect ChatGPT" was pressed. Read-only commands to collect it:
+
+```powershell
+Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' |
+  Where-Object Id -in 1116,1117 |
+  Select-Object -First 4 TimeCreated, Id, Message | Format-List
+```
+
+### Remediation options (need Daniel's and Astra's approval)
+
+- `open` has an opt-in `shellexecute-on-windows` feature. It opens the URL through the Windows `ShellExecuteExW` API in-process, with no PowerShell and no hidden window.
+- The change would be one line in `src-tauri/Cargo.toml`: `open = { version = "5", features = ["shellexecute-on-windows"] }`.
+- The justification is least privilege: opening a URL should not need a script interpreter. It does not depend on the antivirus verdict.
+- If the detection still occurs with that change, or turns out unrelated to sign-in, submit to Microsoft through the file submission portal as described above.
