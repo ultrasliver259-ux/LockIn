@@ -15,7 +15,7 @@ Windows showed this message for `lockin-smoke-ARM64/lockin.exe`:
 
 > Operation did not complete successfully because the file contains a virus or potentially unwanted software.
 
-The detection name is not known yet. Do not treat the block as a false positive only because the file is unsigned, and do not hand out another build while that investigation is open.
+The detection name is not known yet. Do not treat the block as a false positive only because the file is unsigned, and do not hand out another build while that investigation is open. Pull request checks upload `lockin-smoke-X64` and `lockin-smoke-ARM64` automatically. Leave those artifacts in Actions until the detection is identified.
 
 Please send these details in the coordination thread, without attaching the executable or any student records:
 
