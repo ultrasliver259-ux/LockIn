@@ -53,6 +53,9 @@ async fn pending(db: State<'_, Store>) -> Result<Vec<Pending>> {
 async fn release_unbilled(db: State<'_, Store>, id: i64) -> Result<bool> {
     db.release_unbilled(id)
 }
+fn trusted_labels(window: &str, webview: &str) -> bool {
+    window == "main" && webview == "main"
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -63,19 +66,37 @@ fn main() {
             )?)?);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            list_courses,
-            save_courses,
-            usage,
-            set_key,
-            ask,
-            delete_course,
-            has_key,
-            settings,
-            save_settings,
-            pending,
-            release_unbilled
-        ])
+        .invoke_handler({
+            let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                list_courses,
+                save_courses,
+                usage,
+                set_key,
+                ask,
+                delete_course,
+                has_key,
+                settings,
+                save_settings,
+                pending,
+                release_unbilled
+            ];
+            move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+                let view = invoke.message.webview_ref();
+                if !trusted_labels(view.window().label(), view.label()) {
+                    invoke.resolver.reject("ACCESS_DENIED");
+                    return true;
+                }
+                dispatch(invoke)
+            }
+        })
         .run(tauri::generate_context!())
         .expect("Could not start LockIn");
+}
+
+#[test]
+fn only_main_pair_is_trusted() {
+    assert!(trusted_labels("main", "main"));
+    assert!(!trusted_labels("main", "school"));
+    assert!(!trusted_labels("school", "main"));
+    assert!(!trusted_labels("auth", "auth"));
 }

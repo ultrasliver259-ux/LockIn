@@ -1,0 +1,21 @@
+{
+  "identifier": "main-local",
+  "description": "Local LockIn study window only",
+  "local": true,
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "allow-list-courses",
+    "allow-save-courses",
+    "allow-usage",
+    "allow-set-key",
+    "allow-ask",
+    "allow-delete-course",
+    "allow-has-key",
+    "allow-settings",
+    "allow-save-settings",
+    "allow-pending",
+    "allow-release-unbilled"
+  ]
+}
