@@ -72,7 +72,6 @@ export function Tutor() {
     assessment === "unsure" ? null : assessment === "active";
   const outbound = describeOutbound({
     note,
-    consent,
     activeAssessment,
     course,
     assignmentId: selectedAssignment,
@@ -115,7 +114,7 @@ export function Tutor() {
 
   useEffect(() => {
     setConsent(false);
-  }, [note, courseId, assignmentId, included, assessment]);
+  }, [note, courseId, assignmentId, included, assessment, provider, endpoint]);
 
   useEffect(() => {
     if (!session.tutorSeed) return;
@@ -597,6 +596,7 @@ export function Tutor() {
                 id="request"
                 aria-label="Request"
                 value={note}
+                disabled={sending}
                 onChange={(event) => setNote(event.target.value)}
               />
             </Field>
@@ -619,8 +619,9 @@ export function Tutor() {
               ) : (
                 <p className="muted">
                   The exact text appears here after you choose “Not an active
-                  test or quiz” and check the consent box. It includes your
-                  request and any class, assignment, or files you selected.
+                  test or quiz”. It includes your request and any class,
+                  assignment, or files you selected. Read it before checking the
+                  box.
                 </p>
               )}
             </section>
@@ -778,19 +779,18 @@ export function Tutor() {
 
 function describeOutbound(input: {
   note: string;
-  consent: boolean;
   activeAssessment: boolean | null;
   course: Parameters<typeof tutorMessage>[0]["course"];
   assignmentId: string | null;
   attachments: { name: string; text: string }[];
 }) {
-  if (input.activeAssessment !== false || !input.consent) {
+  if (input.activeAssessment !== false) {
     return { state: "hidden" as const };
   }
   try {
     const message = tutorMessage({
       note: input.note,
-      consent: input.consent,
+      consent: true,
       activeAssessment: input.activeAssessment,
       course: input.course,
       assignmentId: input.assignmentId,

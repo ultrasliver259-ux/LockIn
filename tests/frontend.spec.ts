@@ -452,12 +452,14 @@ async function approveTutor(page: Page) {
     .selectOption({ label: "Graphing lines" });
   await page.getByLabel("Request").fill("Explain slope with a hint.");
   await page.getByRole("radio", { name: "Not an active test or quiz" }).check();
-  await page.getByRole("checkbox", { name: /Send only the text/ }).check();
   const preview = page.getByRole("region", { name: "Text that will be sent" });
+  const consent = page.getByRole("checkbox", { name: /Send only the text/ });
+  await expect(consent).not.toBeChecked();
   await expect(preview).toContainText("Explain slope with a hint.");
   await expect(preview).toContainText("LOCKIN_IMPORTED_DATA");
   await expect(preview).toContainText("assignment: Graphing lines");
   await expect(preview).not.toContainText("possible");
+  await consent.check();
 }
 
 async function recordedCalls(page: Page) {
@@ -590,15 +592,31 @@ test("API-key and Ollama tutors still use ask", async ({ page }) => {
     page.getByRole("option", { name: "ChatGPT Account" }),
   ).toHaveCount(0);
   await approveTutor(page);
+  const consent = page.getByRole("checkbox", { name: /Send only the text/ });
+  await page.getByLabel("Provider", { exact: true }).selectOption("ollama");
+  await expect(consent).not.toBeChecked();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Check the box");
+  expect((await recordedCalls(page)).map((call) => call.command)).not.toContain(
+    "ask",
+  );
+  await consent.check();
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation history" });
-  await expect(log).toContainText("Reply from openai");
-  await page.getByLabel("Provider", { exact: true }).selectOption("ollama");
+  await expect(log).toContainText("Reply from ollama");
+  await page.getByLabel("Provider", { exact: true }).selectOption("openai");
+  await expect(consent).not.toBeChecked();
   await page.getByLabel("Request").fill("Explain slope with a hint.");
   await page.getByRole("radio", { name: "Not an active test or quiz" }).check();
-  await page.getByRole("checkbox", { name: /Send only the text/ }).check();
+  await consent.check();
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(log).toContainText("Reply from ollama");
+  await expect(log).toContainText("Reply from openai");
+  await page.getByLabel("Provider", { exact: true }).selectOption("custom");
+  await consent.check();
+  await page
+    .getByLabel("HTTPS endpoint")
+    .fill("https://example.com/v1/chat/completions");
+  await expect(consent).not.toBeChecked();
   const calls = await recordedCalls(page);
   const asks = calls.filter((call) => call.command === "ask");
   expect(
@@ -606,11 +624,11 @@ test("API-key and Ollama tutors still use ask", async ({ page }) => {
       (call) =>
         (call.args.request as { route: { provider: string } }).route.provider,
     ),
-  ).toEqual(["openai", "ollama"]);
+  ).toEqual(["ollama", "openai"]);
   const settings = calls.filter((call) => call.command === "settings");
   expect(
     settings.map((call) => (call.args.route as { provider: string }).provider),
-  ).toEqual(["openai", "ollama"]);
+  ).toEqual(["ollama", "openai"]);
   expect(calls.map((call) => call.command)).not.toContain("chatgpt_ask");
   expect(calls.map((call) => call.command)).not.toContain("has_key");
   expect(calls.map((call) => call.command)).not.toContain("set_key");
