@@ -145,6 +145,11 @@ export function explain(code: string, provider?: ProviderId) {
       detail:
         "The normalized JSON parser expects a UTF-8 JSON array of courses.",
     },
+    EMPTY_IMPORT: {
+      title: "This file has no assignments to save",
+      detail:
+        "The file has no courses, or a course with no assignments. LockIn will not replace a saved course with an empty snapshot.",
+    },
     DESKTOP_ONLY: {
       title: "This action runs in the desktop app",
       detail:

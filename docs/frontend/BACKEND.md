@@ -6,20 +6,24 @@ This file is the handoff for missing interfaces. The issues below were not filed
 
 ## Interfaces the UI uses
 
-| Client method | UI behavior |
-| --- | --- |
-| `desktop.list` | Loads the saved desk on startup and after a successful save or import. |
-| `desktop.save` | Replaces the full course list. Used for an authorized JSON import and for recording hypothetical scores after confirmation. The sample desk cannot be saved. |
-| `desktop.deleteCourse` | Removes one saved course after a confirmation dialog. |
-| `desktop.importFile` | Runs `importExport` with the `json` parser, a 5 MiB cap, and `desktop.save`. The page requires an explicit authorization checkbox first. |
-| `desktop.hasKey` | Shows whether the OS credential store has a key for the route. Ollama stays false. The UI never receives the key. |
-| `desktop.setKey` | Writes a new key or removes it with `null`. The draft is cleared after a successful save and is not copied into preferences. |
-| `desktop.settings` / `desktop.saveSettings` | Loads and stores `limit_micros` and `micros_per_token` for one route and model. The ceiling is global. Saving it for one provider replaces it for every provider. The rate is per route and model. |
-| `desktop.usage` | Shows cumulative tokens, microdollars, and unconfirmed reservations. This is not a monthly or per-provider ledger. |
-| `desktop.pending` / `desktop.releaseUnbilled` | Lists reservations at least 120 seconds old. Release runs only after the person checks that the provider did not bill it. |
-| `desktop.ask` | Sends `route`, `model`, `mode`, `text`, and `active_assessment: false`. `limit_micros` and `micros_per_token` are omitted so the saved settings apply. The UI does not retry. |
+| Client method                                 | UI behavior                                                                                                                                                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `desktop.list`                                | Loads the saved desk on startup and after a successful save or import.                                                                                                                                     |
+| `desktop.save`                                | Upserts the courses in the payload. Recording a hypothetical score sends only that course. A confirmed JSON import sends the previewed courses, not the rest of the desk. The sample desk cannot be saved. |
+| `desktop.deleteCourse`                        | Removes one saved course after a confirmation dialog.                                                                                                                                                      |
+| `desktop.importFile`                          | Still available on the client. The schools screen does not use it for the save. The preview parses normalized JSON, and Save sends that same checked course list through `desktop.save`.                   |
+| `desktop.hasKey`                              | Shows whether the OS credential store has a key for the route. Ollama stays false. The UI never receives the key.                                                                                          |
+| `desktop.setKey`                              | Writes a new key or removes it with `null`. The draft is cleared after a successful save and is not copied into preferences.                                                                               |
+| `desktop.settings` / `desktop.saveSettings`   | Loads and stores `limit_micros` and `micros_per_token` for one route and model. The ceiling is global. Saving it for one provider replaces it for every provider. The rate is per route and model.         |
+| `desktop.usage`                               | Shows cumulative tokens, microdollars, and unconfirmed reservations. This is not a monthly or per-provider ledger.                                                                                         |
+| `desktop.pending` / `desktop.releaseUnbilled` | Lists reservations at least 120 seconds old. Release runs only after the person checks that the provider did not bill it.                                                                                  |
+| `desktop.ask`                                 | Sends `route`, `model`, `mode`, `text`, and `active_assessment: false`. `limit_micros` and `micros_per_token` are omitted so the saved settings apply. The UI does not retry.                              |
 
 `errorCode` maps transport failures to `IPC_FAILURE`. The page shows `explain()` text and never the raw error.
+
+`desktop.saveImport`, `desktop.replaceSource`, and `desktop.importMetadata` are on the client. This screen does not call them. An ordinary save does not replace a whole source, and it does not write provenance. Full-source replacement stays off until a preview can list every course that would disappear and ask separately.
+
+An empty course list, or a course with no assignments, is rejected before save. A repeat import that drops saved assignment ids lists those assignments and waits for a second confirmation. The confirmed course array is the payload that is saved.
 
 ## Rules the UI already enforces locally
 
@@ -35,23 +39,23 @@ This file is the handoff for missing interfaces. The issues below were not filed
 
 Verified means the desktop command exists and the UI calls it as documented above. Demonstration means the screen is usable with synthetic or local-only data and says so.
 
-| Surface | Status |
-| --- | --- |
-| Sample courses and the Algebra II 51% to 91.0% projection | Synthetic preview. The math uses `@lockin/core`. |
-| Saved courses, JSON import, delete | Verified desktop commands. |
-| Provider keys, settings, usage, pending release, tutor `ask` | Verified desktop commands. Browser copies explain the limitation. |
-| Monthly spending reminder | Local preference only. It is not compared with `usage()` and it is not enforced. |
-| Grade history | Session comparison of snapshots the page has loaded. Optional notes stay in preferences. SQLite keeps the latest snapshot. |
-| Tutor history, flashcards, attachments | Page session only. |
-| Assignment estimates and class colors | Preferences only. Exports do not carry them. |
-| Last import time | Preference noted by this app after a successful import. |
-| Model lists | Example names typed by the person. No catalog call. |
-| ChatGPT account authorization | Unavailable. Eligibility is still under investigation. |
-| Google Classroom, Infinite Campus, Jupiter Ed, automatic sync | Unavailable. No parser is registered and no sync is claimed. |
+| Surface                                                       | Status                                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sample courses and the Algebra II 51% to 91.0% projection     | Synthetic preview. The math uses `@lockin/core`.                                                                                             |
+| Saved courses, JSON import, delete                            | Verified desktop commands.                                                                                                                   |
+| Provider keys, settings, usage, pending release, tutor `ask`  | Verified desktop commands. Browser copies explain the limitation.                                                                            |
+| Monthly spending reminder                                     | Local preference only. It is not compared with `usage()` and it is not enforced.                                                             |
+| Grade history                                                 | Session comparison of snapshots the page has loaded. Optional notes stay in preferences. SQLite keeps the latest snapshot.                   |
+| Tutor history, flashcards, attachments                        | Page session only.                                                                                                                           |
+| Assignment estimates and class colors                         | Preferences only. Exports do not carry them.                                                                                                 |
+| Last import time                                              | Preference noted by this app after a successful import.                                                                                      |
+| Model lists                                                   | Example names typed by the person. No catalog call.                                                                                          |
+| ChatGPT account authorization                                 | Unavailable. Eligibility is still under investigation.                                                                                       |
+| Google Classroom, Infinite Campus, Jupiter Ed, automatic sync | The schools screen still imports normalized JSON only. Offline parsers are on main and are not connected to this screen. No sync is claimed. |
 
 ## Parser note for Claude
 
-`packages/integrations` still exports the legacy `SchoolReader` only. The UI does not import it. When an offline `ExportParser` is ready, register it beside the `json` parser and add a source id that matches the course-id prefix `importExport` requires. Keep the parser free of network calls. The schools screen should stay disabled for a source until that parser is tested with synthetic fixtures.
+Offline parsers for Jupiter Ed and Infinite Campus are on main in `packages/integrations`. The schools screen does not import them yet. When one is connected, register it beside the `json` parser and keep the course-id prefix `importExport` requires. Keep the parser free of network calls. The schools screen should stay disabled for a source until that parser is tested with synthetic fixtures.
 
 ## Issues to assign to Astra
 

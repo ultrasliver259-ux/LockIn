@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { Course, ExportParser } from "@lockin/core";
+import type { Course } from "@lockin/core";
 import {
   gateway,
   shellKind,
@@ -25,6 +25,7 @@ import {
   type Preferences,
 } from "./model/preferences.ts";
 import { sampleCourses } from "./model/preview.ts";
+import { courseUpsert } from "./model/save.ts";
 import { applyAppearance } from "./model/theme.ts";
 
 export type Attachment = {
@@ -90,11 +91,9 @@ type SessionValue = {
     course: Course,
   ) => Promise<{ ok: true } | { ok: false; code: string }>;
   removeCourse: (id: string) => ReturnType<typeof gateway.removeCourse>;
-  importSaved: (
-    file: File,
-    parser: ExportParser,
-    signal: AbortSignal,
-  ) => ReturnType<typeof gateway.importFile>;
+  saveConfirmed: (
+    courses: readonly Course[],
+  ) => Promise<{ ok: true } | { ok: false; code: string }>;
   credential: typeof gateway.credential;
   storeKey: typeof gateway.storeKey;
   readSettings: typeof gateway.readSettings;
@@ -217,16 +216,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [prefs.desk],
   );
 
+  const reconcile = useCallback(async (updates: readonly Course[]) => {
+    const listed = await gateway.loadCourses();
+    if (listed.ok) {
+      setSaved(listed.value);
+      return;
+    }
+    setSaved((current) => {
+      const ids = new Set(updates.map((course) => course.id));
+      return [...current.filter((course) => !ids.has(course.id)), ...updates];
+    });
+  }, []);
+
   const recordCourse = useCallback(
     async (course: Course) => {
       if (prefs.desk === "sample")
         return { ok: false as const, code: "SAMPLE_DESK" };
-      const next = saved.map((item) => (item.id === course.id ? course : item));
-      const result = await gateway.saveCourses(next);
-      if (result.ok) setSaved(next);
+      const result = await gateway.saveCourses(courseUpsert(course));
+      if (result.ok) await reconcile([course]);
       return result.ok ? { ok: true as const } : result;
     },
-    [prefs.desk, saved],
+    [prefs.desk, reconcile],
   );
 
   const value: SessionValue = {
@@ -266,12 +276,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       return result;
     },
-    importSaved: async (file, parser, signal) => {
-      const result = await gateway.importFile(file, parser, signal);
-      if (!result.ok) return result;
-      const listed = await gateway.loadCourses();
-      if (listed.ok) setSaved(listed.value);
-      return result;
+    saveConfirmed: async (courses) => {
+      const result = await gateway.saveCourses(courses);
+      if (result.ok) await reconcile(courses);
+      return result.ok ? { ok: true as const } : result;
     },
     credential: gateway.credential,
     storeKey: gateway.storeKey,

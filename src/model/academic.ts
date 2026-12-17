@@ -346,7 +346,11 @@ export function categoryLines(course: Course): CategoryLine[] {
     let earned = 0;
     let possible = 0;
     for (const assignment of course.assignments) {
-      if (assignment.category !== category || assignment.status === "pending")
+      if (
+        assignment.category !== category ||
+        assignment.status === "pending" ||
+        assignment.status === "submitted"
+      )
         continue;
       if (assignment.status !== "bonus") possible += assignment.possible;
       if ("earned" in assignment) earned += assignment.earned;

@@ -1,7 +1,13 @@
 import { useState } from "react";
-import { normalizedJson } from "@lockin/core";
+import { normalizedJson, type Course } from "@lockin/core";
 import { explain } from "../model/errors.ts";
-import { checkParsed, sampleExport, schoolSources } from "../model/schools.ts";
+import {
+  checkParsed,
+  coursesForConfirmedSave,
+  sampleExport,
+  schoolSources,
+  type RemovedAssignment,
+} from "../model/schools.ts";
 import { useSession } from "../session.tsx";
 import { Alert, Button, PageTitle, Pill } from "../ui/primitives.tsx";
 
@@ -10,20 +16,23 @@ type Preview =
   | { state: "error"; code: string }
   | {
       state: "ready";
-      file: File;
+      courses: Course[];
       titles: { id: string; title: string; count: number }[];
       duplicates: string[];
+      removed: RemovedAssignment[];
     };
 
 export function Schools() {
-  const { saved, prefs, updatePrefs, shell, importSaved } = useSession();
+  const { saved, prefs, updatePrefs, shell, saveConfirmed } = useSession();
   const [authorized, setAuthorized] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [preview, setPreview] = useState<Preview>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   async function inspect(file: File) {
     setMessage(null);
+    setConfirmRemoval(false);
     if (file.size > 5 * 1024 * 1024) {
       setPreview({ state: "error", code: "EXPORT_TOO_LARGE" });
       return;
@@ -41,8 +50,9 @@ export function Schools() {
       }
       setPreview({
         state: "ready",
-        file,
+        courses: checked.courses,
         duplicates: checked.duplicates,
+        removed: checked.removed,
         titles: checked.courses.map((course) => ({
           id: course.id,
           title: course.title,
@@ -162,23 +172,63 @@ export function Schools() {
                         sample desk.
                       </p>
                       <p>
-                        Saving replaces matching course ids and leaves other
-                        courses in place.
+                        Saving writes these courses and leaves other courses in
+                        place. A matching course id replaces that course's
+                        assignments.
                       </p>
+                      {preview.removed.length ? (
+                        <>
+                          <h3>Assignments that would disappear</h3>
+                          <ul>
+                            {preview.removed.map((item) => (
+                              <li key={`${item.courseId}:${item.id}`}>
+                                {item.courseId} · {item.title}
+                              </li>
+                            ))}
+                          </ul>
+                          <label className="cluster">
+                            <input
+                              type="checkbox"
+                              checked={confirmRemoval}
+                              onChange={(event) =>
+                                setConfirmRemoval(event.target.checked)
+                              }
+                            />
+                            Replace the saved assignments that are not in this
+                            file.
+                          </label>
+                        </>
+                      ) : null}
                       <Button
                         variant="primary"
-                        disabled={!authorized || shell !== "desktop" || busy}
+                        disabled={
+                          !authorized ||
+                          shell !== "desktop" ||
+                          busy ||
+                          (preview.removed.length > 0 && !confirmRemoval)
+                        }
                         onClick={async () => {
                           if (shell !== "desktop") {
                             setMessage(explain("DESKTOP_ONLY").detail);
                             return;
                           }
-                          setBusy(true);
-                          const result = await importSaved(
-                            preview.file,
-                            normalizedJson,
-                            new AbortController().signal,
+                          const confirmed = coursesForConfirmedSave(
+                            {
+                              ok: true,
+                              courses: preview.courses,
+                              duplicates: preview.duplicates,
+                              removed: preview.removed,
+                            },
+                            confirmRemoval,
                           );
+                          if (!confirmed.ok) {
+                            setMessage(
+                              "Confirm the assignments that would disappear before saving.",
+                            );
+                            return;
+                          }
+                          setBusy(true);
+                          const result = await saveConfirmed(confirmed.courses);
                           setBusy(false);
                           if (!result.ok) {
                             setMessage(explain(result.code).detail);
@@ -191,8 +241,9 @@ export function Schools() {
                             lastImportAt: { ...current.lastImportAt, json: at },
                           }));
                           setMessage(
-                            `Saved ${result.value} course${result.value === 1 ? "" : "s"}.`,
+                            `Saved ${confirmed.courses.length} course${confirmed.courses.length === 1 ? "" : "s"}.`,
                           );
+                          setPreview({ state: "idle" });
                         }}
                       >
                         Save import

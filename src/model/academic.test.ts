@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { grade, gpa } from "@lockin/core";
 import {
   applyScore,
+  categoryLines,
   dailyBriefing,
   diffGrades,
   dueToday,
@@ -58,6 +59,39 @@ test("submitted work stays out of the grade and the queue", () => {
     ),
     false,
   );
+});
+
+test("category lines skip submitted work the same way as the grade", () => {
+  const course = {
+    id: "math",
+    title: "Algebra II",
+    credits: 1,
+    weights: { practice: 1 },
+    assignments: [
+      {
+        id: "done",
+        title: "Quiz",
+        category: "practice",
+        due: null,
+        possible: 10,
+        status: "graded" as const,
+        earned: 9,
+      },
+      {
+        id: "handed",
+        title: "Lab check-in",
+        category: "practice",
+        due: null,
+        possible: 10,
+        status: "submitted" as const,
+      },
+    ],
+  };
+  assert.equal(grade(course), 90);
+  const [line] = categoryLines(course);
+  assert.equal(line?.possible, 10);
+  assert.equal(line?.earned, 9);
+  assert.equal(line?.percent, 90);
 });
 
 test("points follow the core GPA thresholds", () => {

@@ -20,7 +20,7 @@ export const schoolSources: readonly SchoolSource[] = [
     title: "Infinite Campus",
     parser: null,
     detail:
-      "An offline parser for some Campus report text is in the integrations package. This screen does not call it yet.",
+      "Offline parsers for a saved Grades page (not yet verified on a real layout) and for copied Student Schedule text are in the integrations package. This screen does not call them yet.",
   },
   {
     id: "jupiter-ed",
@@ -38,8 +38,19 @@ export const schoolSources: readonly SchoolSource[] = [
   },
 ];
 
+export type RemovedAssignment = {
+  courseId: string;
+  id: string;
+  title: string;
+};
+
 export type CheckedExport =
-  | { ok: true; courses: Course[]; duplicates: string[] }
+  | {
+      ok: true;
+      courses: Course[];
+      duplicates: string[];
+      removed: RemovedAssignment[];
+    }
   | { ok: false; code: string };
 
 export function checkParsed(
@@ -52,6 +63,9 @@ export function checkParsed(
   } catch {
     return { ok: false, code: "INVALID_COURSE" };
   }
+  if (!data.length || data.some((course) => course.assignments.length === 0)) {
+    return { ok: false, code: "EMPTY_IMPORT" };
+  }
   if (
     !/^[a-z0-9_-]+$/.test(source) ||
     data.some(
@@ -62,14 +76,37 @@ export function checkParsed(
   ) {
     return { ok: false, code: "INVALID_SOURCE" };
   }
-  const saved = new Set(existing.map((course) => course.id));
+  const saved = new Map(existing.map((course) => [course.id, course]));
+  const removed = data.flatMap((course) => {
+    const prior = saved.get(course.id);
+    if (!prior) return [];
+    const next = new Set(course.assignments.map((assignment) => assignment.id));
+    return prior.assignments
+      .filter((assignment) => !next.has(assignment.id))
+      .map((assignment) => ({
+        courseId: prior.id,
+        id: assignment.id,
+        title: assignment.title,
+      }));
+  });
   return {
     ok: true,
     courses: data,
     duplicates: data
       .filter((course) => saved.has(course.id))
       .map((course) => course.id),
+    removed,
   };
+}
+
+export function coursesForConfirmedSave(
+  checked: Extract<CheckedExport, { ok: true }>,
+  confirmRemoved: boolean,
+): { ok: true; courses: Course[] } | { ok: false; code: string } {
+  if (checked.removed.length > 0 && !confirmRemoved) {
+    return { ok: false, code: "CONFIRM_REMOVAL" };
+  }
+  return { ok: true, courses: checked.courses };
 }
 
 export const sampleExport = [
