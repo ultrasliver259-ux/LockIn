@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { grade, importExport, prioritize } from "../core/index.ts";
+import { importPayload } from "../core/metadata.ts";
 import type { Course } from "@lockin/core";
 import {
   adapters,
@@ -61,7 +62,7 @@ test("Google Classroom Takeout: grades, missing, submitted, extra credit", async
     earned: 18,
   });
   assert.equal(t("Mitosis worksheet").status, "missing");
-  assert.equal(t("Genetics reading questions").status, "pending");
+  assert.equal(t("Genetics reading questions").status, "submitted");
   assert.deepEqual(
     [t("Science fair visit").status, t("Science fair visit").possible],
     ["bonus", 0],
@@ -473,6 +474,37 @@ test("attendance labels are stored as clean single-line text", async () => {
   assert.ok(Array.from(a.label).length <= 80);
 });
 
+test("turned-in work without a grade is submitted and left out of the grade", async () => {
+  const r = await run(
+    jupiterEd,
+    "course,assignment,status,score,possible\nM,Quiz,,8,10\nM,Essay,Turned in,,20\n" +
+      "M,Lab,Not submitted,,5\nM,Poster,Not yet turned in,,5\nM,Report,Submitted,,0\n" +
+      "M,Draft,To be submitted,,10\nM,Outline,Must be turned in,,10\n" +
+      "M,Journal,Submitted late,,10\nM,Map,(Turned in),,10\n",
+  );
+  const c = r.courses[0];
+  assert.deepEqual(
+    c.assignments.map((a) => [a.title, a.status]),
+    [
+      ["Quiz", "graded"],
+      ["Essay", "submitted"],
+      ["Lab", "pending"],
+      ["Poster", "pending"],
+      ["Draft", "pending"],
+      ["Outline", "pending"],
+      ["Journal", "submitted"],
+      ["Map", "submitted"],
+    ],
+  );
+  assert.equal(grade(c), 80);
+  assert.deepEqual(
+    prioritize([c], Date.now())
+      .map((p) => p.title)
+      .sort(),
+    ["Draft", "Lab", "Outline", "Poster"],
+  );
+});
+
 test("large inferred extra credit is flagged for review", async () => {
   const r = await run(
     jupiterEd,
@@ -663,4 +695,21 @@ test("preview reads check the byte size before reading", async () => {
     ),
     "TOO_LARGE",
   );
+});
+
+test("every supported fixture report passes the saveImport payload check", async () => {
+  const pairs: [SchoolAdapter, string][] = [
+    [googleClassroom, "gclassroom-takeout.json"],
+    [googleClassroom, "gclassroom-api.json"],
+    [infiniteCampus, "infinitecampus-grades.html"],
+    [jupiterEd, "jupitered-grades.html"],
+    [googleClassroom, "lockin-template.csv"],
+    [infiniteCampus, "lockin-template.csv"],
+    [jupiterEd, "lockin-template.csv"],
+  ];
+  for (const [adapter, file] of pairs) {
+    const r = await run(adapter, fixture(file));
+    assert.ok(r.courses.length > 0, `${adapter.source} ${file}`);
+    importPayload(r);
+  }
 });

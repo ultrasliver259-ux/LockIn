@@ -4,7 +4,8 @@
 import type { Assignment, Course } from "@lockin/core";
 import type { ImportWarning, WarningCode } from "./report.ts";
 
-export type RawStatus = "graded" | "missing" | "pending" | "excused" | "bonus";
+export type RawStatus =
+  "graded" | "missing" | "pending" | "submitted" | "excused" | "bonus";
 
 export interface RawAssignment {
   nativeId?: string | null;
@@ -235,6 +236,7 @@ function toAssignment(
       return { ...base, due, status: "graded", possible, earned };
     case "missing":
     case "pending":
+    case "submitted":
       if (possible === null) {
         warnings.add("UNKNOWN_POSSIBLE", course, a.title);
         return null;
