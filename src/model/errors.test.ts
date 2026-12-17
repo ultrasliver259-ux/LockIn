@@ -11,6 +11,16 @@ test("plan limit copy names the allowance and stays off the paid API", () => {
   assert.doesNotMatch(message.detail, /API key instead|switch provider/i);
 });
 
+test("an invalid account stream is not described as a used-up allowance", () => {
+  const message = explain("INVALID_PROVIDER_STREAM");
+  assert.match(
+    message.detail,
+    /did not return a text stream|no complete reply/i,
+  );
+  assert.match(message.detail, /paid API/);
+  assert.doesNotMatch(message.detail, /allowance is used up/);
+});
+
 test("account and stream errors are distinct from a generic failure", () => {
   const generic = explain("IPC_FAILURE").title;
   for (const code of [

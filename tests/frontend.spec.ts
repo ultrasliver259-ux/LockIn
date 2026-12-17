@@ -492,6 +492,9 @@ test("ChatGPT account streams discovered models without an API key", async ({
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log).toContainText("Alpha");
   await expect(log).not.toContainText("beta");
+  await expect(log).toContainText("Receiving reply");
+  await expect(log).toContainText("Explain slope with a hint.");
+  await expect(log).not.toContainText("LOCKIN_");
   await page.evaluate(() =>
     (
       window as unknown as { releaseChatGptDelta: () => void }
@@ -499,6 +502,9 @@ test("ChatGPT account streams discovered models without an API key", async ({
   );
   await expect(log).toContainText("Alpha beta.");
   await expect(log).not.toContainText("Unfinished reply");
+  await expect(log).not.toContainText("Receiving reply");
+  await expect(log).not.toContainText("LOCKIN_");
+  await expect(log.getByText("Included context")).toBeVisible();
   const calls = await recordedCalls(page);
   const ask = calls.filter((call) => call.command === "chatgpt_ask");
   expect(ask).toHaveLength(1);
