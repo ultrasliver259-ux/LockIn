@@ -18,6 +18,7 @@ import { parseCsv } from "./csv.ts";
 import { headerRow, headingKind } from "./generic.ts";
 import { parseDate, parseScore } from "./fields.ts";
 import { readHtml } from "./html.ts";
+import { identifyPage } from "./pages.ts";
 import { ExportError, MAX_EXPORT_CHARS } from "./report.ts";
 import { hasIdentity, knownHeader, mapHeader } from "./tabular.ts";
 
@@ -102,10 +103,11 @@ function pageProfile(src: string) {
   const scripts = [
     ...noComments.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
   ];
-  const iframes = [
-    ...noComments.matchAll(/<i?frame\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]*)/gi),
-  ];
-  const local = iframes.filter((m) => !/^[a-z][a-z0-9+.-]*:/i.test(m[1]));
+  const iframes = [...noComments.matchAll(/<i?frame\b([^>]*)>/gi)];
+  const srcs = iframes
+    .map((m) => /\bsrc\s*=\s*["']?([^"'\s>]*)/i.exec(m[1])?.[1])
+    .filter((s): s is string => !!s);
+  const local = srcs.filter((s) => !/^[a-z][a-z0-9+.-]*:/i.test(s));
   const custom = new Map<string, number>();
   for (const m of noComments.matchAll(
     /<([a-z][a-z0-9]*-[a-z0-9-]{1,40})\b/gi,
@@ -125,7 +127,7 @@ function pageProfile(src: string) {
   return [
     "Page:",
     `  tags: table=${count(noComments, /<table\b/gi)}, div=${count(noComments, /<div\b/gi)}, li=${count(noComments, /<li\b/gi)}, span=${count(noComments, /<span\b/gi)}`,
-    `  frames: ${iframes.length} (local files: ${local.length}); scripts: ${scripts.length} (${Math.round(scripts.reduce((n, m) => n + m[1].length, 0) / 1024)} KiB inline)`,
+    `  frames: ${iframes.length} (with a source: ${srcs.length}; local files: ${local.length}); scripts: ${scripts.length} (${Math.round(scripts.reduce((n, m) => n + m[1].length, 0) / 1024)} KiB inline)`,
     `  custom elements: ${top || "none"}`,
     `  text patterns: dates=${count(text, /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b/gi)}, fractions=${count(text, /\b\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\b/g)}, percents=${count(text, /\d(?:\.\d+)?\s*%/g)}, times=${count(text, /\b\d{1,2}:\d{2}\b/g)}, letter grades=${count(text, /(?:^|\s)[A-F][+-]?(?=\s|$)/g)}, "period"=${count(text, /\bperiod\b/gi)}`,
   ];
@@ -203,6 +205,12 @@ export async function inspectExport(
   out.push(`File: ${kind}, ${text.length} characters`);
   const detected = detectAdapter(text);
   out.push(`Detected platform: ${detected?.platform ?? "none"}`);
+  const page = kind === "html" ? identifyPage(text) : null;
+  if (page)
+    out.push(
+      `Page kind: ${page.kind}${page.tool ? ` (open tool: ${page.tool})` : ""}`,
+      `  advice: ${page.advice}`,
+    );
   const adapter = platform ?? detected;
 
   out.push("Structure:");

@@ -1,3 +1,4 @@
+import type { PageInfo } from "./pages.ts";
 import type { Course } from "@lockin/core";
 
 /** Stable reasons for a rejected export. The Error message stays
@@ -14,10 +15,13 @@ export type ExportFailure =
 
 export class ExportError extends Error {
   readonly reason: ExportFailure;
-  constructor(reason: ExportFailure) {
+  /** Set when the file is a known page that holds no importable grades. */
+  page?: PageInfo;
+  constructor(reason: ExportFailure, page?: PageInfo) {
     super("INVALID_EXPORT");
     this.name = "ExportError";
     this.reason = reason;
+    if (page) this.page = page;
   }
 }
 

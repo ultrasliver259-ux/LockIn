@@ -75,7 +75,7 @@ test("column kinds and page counts describe layout without content", async () =>
   assert.match(summary, /col 2: date=1/);
   assert.match(summary, /col 3: fraction=1/);
   assert.match(summary, /col 4: letter=1/);
-  assert.match(summary, /frames: 1 \(local files: 1\)/);
+  assert.match(summary, /frames: 1 \(with a source: 1; local files: 1\)/);
   assert.match(summary, /custom elements: tl-grade-row=1/);
   assert.ok(!/Synthetic|Essay|home\.html|page_files/.test(summary));
 });

@@ -6,7 +6,8 @@ import {
   SOURCE as GCLASSROOM,
 } from "./google-classroom.ts";
 import { readHtml } from "./html.ts";
-import type { ImportReport, ParseOptions } from "./report.ts";
+import { identifyPage } from "./pages.ts";
+import { ExportError, type ImportReport, type ParseOptions } from "./report.ts";
 
 export interface SchoolAdapter extends ExportParser {
   /** Source prefix of every course ID this adapter emits. */
@@ -27,10 +28,18 @@ function looksLikeHtml(text: string) {
 }
 
 function portalAdapter(source: string, platform: string): SchoolAdapter {
-  const analyze = async (text: string, opts: ParseOptions) =>
-    looksLikeHtml(text)
-      ? analyzeHtml(text, source, opts)
-      : analyzeCsv(text, source, opts);
+  const analyze = async (text: string, opts: ParseOptions) => {
+    if (!looksLikeHtml(text)) return analyzeCsv(text, source, opts);
+    try {
+      return await analyzeHtml(text, source, opts);
+    } catch (e) {
+      // Say which page to save instead when this one holds no grades.
+      const page = identifyPage(text);
+      if (e instanceof ExportError && e.reason === "NO_COURSES" && page)
+        throw new ExportError("NO_COURSES", page);
+      throw e;
+    }
+  };
   return {
     source,
     platform,
@@ -74,7 +83,11 @@ export function detectAdapter(text: string): SchoolAdapter | null {
   const hay = [...doc.hosts, doc.title].join(" ").toLowerCase();
   if (/infinite ?campus|campus (?:student|parent|portal)/.test(hay))
     return infiniteCampus;
-  if (/jupitered|jupiter ed|jupiter grades/.test(hay)) return jupiterEd;
+  if (
+    /jupitered|jupiter ed|jupiter grades/.test(hay) ||
+    /^jupiter$/i.test(doc.title)
+  )
+    return jupiterEd;
   if (/classroom\.google\.com/.test(hay)) return googleClassroom;
   return null;
 }
