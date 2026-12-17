@@ -35,12 +35,20 @@ export type Attachment = {
   courseId: string | null;
 };
 
+export type TutorContext = {
+  course?: string;
+  assignment?: string;
+  files: string[];
+};
+
 export type TutorMessage = {
   id: string;
   role: "user" | "assistant";
   text: string;
   at: number;
   unfinished?: boolean;
+  streaming?: boolean;
+  context?: TutorContext;
 };
 
 export type Thread = {

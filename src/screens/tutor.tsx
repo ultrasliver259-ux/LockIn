@@ -9,7 +9,12 @@ import {
   validateSettings,
 } from "../model/providers.ts";
 import { plainTextFile } from "../model/text.ts";
-import { uid, useSession, type Thread } from "../session.tsx";
+import {
+  uid,
+  useSession,
+  type Thread,
+  type TutorContext,
+} from "../session.tsx";
 import {
   Alert,
   Button,
@@ -182,8 +187,14 @@ export function Tutor() {
     const user = {
       id: uid(),
       role: "user" as const,
-      text: outbound.text,
+      text: note.trim(),
       at: Date.now(),
+      context: conversationContext(
+        course?.title,
+        course?.assignments.find((item) => item.id === selectedAssignment)
+          ?.title,
+        chosen.map((file) => file.name),
+      ),
     };
     const base: Thread = thread ?? {
       id,
@@ -211,7 +222,13 @@ export function Tutor() {
             messages: [
               ...base.messages,
               user,
-              { id: replyId, role: "assistant", text: "", at: Date.now() },
+              {
+                id: replyId,
+                role: "assistant",
+                text: "",
+                at: Date.now(),
+                streaming: true,
+              },
             ],
           },
           ...next,
@@ -264,7 +281,7 @@ export function Tutor() {
               ...item,
               messages: item.messages.map((message) =>
                 message.id === replyId
-                  ? { ...message, unfinished: true }
+                  ? { ...message, unfinished: true, streaming: false }
                   : message,
               ),
             };
@@ -289,6 +306,20 @@ export function Tutor() {
         setAlert(explain("EMPTY_RESPONSE").detail);
         return;
       }
+      session.setThreads((current) =>
+        current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                messages: item.messages.map((message) =>
+                  message.id === replyId
+                    ? { ...message, streaming: false }
+                    : message,
+                ),
+              }
+            : item,
+        ),
+      );
       setNote("");
       setConsent(false);
       return;
@@ -448,21 +479,42 @@ export function Tutor() {
             >
               {thread ? (
                 thread.messages.map((message) => (
-                  <p key={message.id} className={`message ${message.role}`}>
+                  <div
+                    key={message.id}
+                    className={`message ${message.role}${
+                      message.unfinished ? " unfinished" : ""
+                    }${message.streaming ? " streaming" : ""}`}
+                  >
                     <span className="kicker">
                       {message.role === "user"
                         ? "You"
                         : message.unfinished
                           ? "Unfinished reply"
-                          : "Reply"}
+                          : message.streaming
+                            ? "Receiving reply"
+                            : "Reply"}
                     </span>
                     <br />
                     {message.text
                       ? message.text
-                      : sending && message.role === "assistant"
-                        ? "Waiting for the reply…"
+                      : message.streaming
+                        ? "Waiting for the first words."
                         : ""}
-                  </p>
+                    {message.context ? (
+                      <details className="message-context">
+                        <summary>Included context</summary>
+                        {message.context.course ? (
+                          <div>Class: {message.context.course}</div>
+                        ) : null}
+                        {message.context.assignment ? (
+                          <div>Assignment: {message.context.assignment}</div>
+                        ) : null}
+                        {message.context.files.length ? (
+                          <div>Files: {message.context.files.join(", ")}</div>
+                        ) : null}
+                      </details>
+                    ) : null}
+                  </div>
                 ))
               ) : (
                 <p className="muted">No messages in this conversation yet.</p>
@@ -775,6 +827,19 @@ export function Tutor() {
       </div>
     </>
   );
+}
+
+function conversationContext(
+  course: string | undefined,
+  assignment: string | undefined,
+  files: string[],
+): TutorContext | undefined {
+  if (!course && !assignment && files.length === 0) return undefined;
+  return {
+    ...(course ? { course } : {}),
+    ...(assignment ? { assignment } : {}),
+    files,
+  };
 }
 
 function describeOutbound(input: {
