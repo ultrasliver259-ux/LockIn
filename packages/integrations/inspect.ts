@@ -15,7 +15,8 @@ import {
   type SchoolAdapter,
 } from "./adapters.ts";
 import { parseCsv } from "./csv.ts";
-import { headingKind } from "./generic.ts";
+import { headerRow, headingKind } from "./generic.ts";
+import { parseDate, parseScore } from "./fields.ts";
 import { readHtml } from "./html.ts";
 import { ExportError, MAX_EXPORT_CHARS } from "./report.ts";
 import { hasIdentity, knownHeader, mapHeader } from "./tabular.ts";
@@ -52,6 +53,81 @@ function describeTable(head: string[], rows: number) {
   return [
     `    header: ${describeHeader(head)}`,
     `    fields: ${fields}${identity}; data rows: ${rows}`,
+  ];
+}
+
+const NOW = Date.UTC(2026, 0, 1);
+
+/** The kind of value a cell holds. Only the kind is ever printed. */
+export function cellType(cell: string): string {
+  const c = cell.trim();
+  if (!c) return "blank";
+  if (/^\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?$/i.test(c)) return "time";
+  if (/^[\d.]+\s*\/\s*[\d.]+$/.test(c))
+    return /^\d{1,2}\/\d{1,2}$/.test(c) && parseDate(c, NOW)
+      ? "date-or-fraction"
+      : "fraction";
+  if (/^-?[\d.]+\s*%$/.test(c)) return "percent";
+  if (/^-?\d+(?:\.\d+)?$/.test(c)) return "number";
+  if (/^[A-F][+-]?$/.test(c)) return "letter";
+  const score = parseScore(c);
+  if (["missing", "excused", "incomplete"].includes(score.kind))
+    return "marker";
+  if (/^[^\p{L}\p{N}]{1,3}$/u.test(c)) return "symbol";
+  const date = parseDate(c, NOW);
+  if (date !== undefined && date !== null) return "date";
+  return /\s/.test(c) ? "text-words" : "text-word";
+}
+
+/** Per-column counts of cell kinds over the first 200 data rows. */
+function columnProfile(rows: string[][]) {
+  const sample = rows.slice(0, 200);
+  const width = Math.max(0, ...sample.map((r) => r.length));
+  const out: string[] = [];
+  for (let i = 0; i < Math.min(width, 20); i++)
+    out.push(
+      `      col ${i + 1}: ${tally(sample.map((r) => cellType(r[i] ?? "")))}`,
+    );
+  if (width > 20) out.push(`      (${width - 20} more columns)`);
+  return out;
+}
+
+function count(text: string, re: RegExp) {
+  return (text.match(re) ?? []).length;
+}
+
+/** Page-level counts that show where data lives when it is not in tables. */
+function pageProfile(src: string) {
+  const noComments = src.replace(/<!--[\s\S]*?(?:-->|$)/g, " ");
+  const scripts = [
+    ...noComments.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi),
+  ];
+  const iframes = [
+    ...noComments.matchAll(/<i?frame\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]*)/gi),
+  ];
+  const local = iframes.filter((m) => !/^[a-z][a-z0-9+.-]*:/i.test(m[1]));
+  const custom = new Map<string, number>();
+  for (const m of noComments.matchAll(
+    /<([a-z][a-z0-9]*-[a-z0-9-]{1,40})\b/gi,
+  )) {
+    const tag = m[1].toLowerCase();
+    custom.set(tag, (custom.get(tag) ?? 0) + 1);
+  }
+  const text = noComments
+    .replace(/<(script|style|template|svg)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ");
+  const top = [...custom]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 15)
+    .map(([t, n]) => `${t}=${n}`)
+    .join(", ");
+  return [
+    "Page:",
+    `  tags: table=${count(noComments, /<table\b/gi)}, div=${count(noComments, /<div\b/gi)}, li=${count(noComments, /<li\b/gi)}, span=${count(noComments, /<span\b/gi)}`,
+    `  frames: ${iframes.length} (local files: ${local.length}); scripts: ${scripts.length} (${Math.round(scripts.reduce((n, m) => n + m[1].length, 0) / 1024)} KiB inline)`,
+    `  custom elements: ${top || "none"}`,
+    `  text patterns: dates=${count(text, /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b/gi)}, fractions=${count(text, /\b\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\b/g)}, percents=${count(text, /\d(?:\.\d+)?\s*%/g)}, times=${count(text, /\b\d{1,2}:\d{2}\b/g)}, letter grades=${count(text, /(?:^|\s)[A-F][+-]?(?=\s|$)/g)}, "period"=${count(text, /\bperiod\b/gi)}`,
   ];
 }
 
@@ -139,15 +215,21 @@ export async function inspectExport(
         headings++;
         out.push(`  heading h${b.level}: ${headingKind(b.text)}`);
       } else {
-        const [head, ...rows] = b.rows;
-        out.push(`  table (${b.rows.length} rows)`);
+        const at = headerRow(b.rows);
+        const head = b.rows[at];
+        const rows = b.rows.slice(at + 1);
+        out.push(
+          `  table (${b.rows.length} rows; header row ${at + 1}${b.caption ? "; has caption" : ""})`,
+        );
         if (head) out.push(...describeTable(head, rows.length));
+        out.push("    column kinds:", ...columnProfile(rows));
       }
     }
     if (!doc.blocks.length) out.push("  no headings or tables found");
     out.push(
       `  headings: ${headings}; saved-from host recorded: ${doc.hosts.length > 0}`,
     );
+    out.push(...pageProfile(text));
   } else {
     try {
       const rows = parseCsv(text);
@@ -191,6 +273,10 @@ export async function inspectExport(
     out.push(
       `  result: rejected (${e instanceof ExportError ? e.reason : e instanceof Error ? e.name : "unknown error"})`,
     );
+    if (e instanceof ExportError && e.reason === "NO_COURSES")
+      out.push(
+        "  hint: no table has an assignment header (a title column plus score, possible, status or due)",
+      );
   }
   return out.join("\n");
 }
@@ -205,17 +291,22 @@ async function main(args: string[]) {
         throw new Error("--platform must be classroom, campus or jupiter");
     } else files.push(args[i]);
   }
-  if (files.length !== 1)
+  if (!files.length)
     throw new Error(
-      "usage: npm run inspect-export -w @lockin/integrations -- <file> [--platform classroom|campus|jupiter]",
+      "usage: npm run inspect-export -w @lockin/integrations -- <file> [more files] [--platform classroom|campus|jupiter]",
     );
-  // npm runs workspace scripts in the package folder; resolve the path
+  // npm runs workspace scripts in the package folder; resolve each path
   // against the folder the command was typed in.
   const base = process.env.INIT_CWD ?? process.cwd();
-  const path = isAbsolute(files[0]) ? files[0] : resolve(base, files[0]);
-  if ((await stat(path)).size > MAX_EXPORT_CHARS * 4)
-    throw new Error("file is larger than the import limit");
-  console.log(await inspectExport(await readFile(path, "utf8"), platform));
+  for (const [n, file] of files.entries()) {
+    const path = isAbsolute(file) ? file : resolve(base, file);
+    // Number files instead of printing names, which can include a name.
+    console.log(`=== File ${n + 1} of ${files.length}`);
+    if ((await stat(path)).size > MAX_EXPORT_CHARS * 4)
+      console.log("too large for import");
+    else
+      console.log(await inspectExport(await readFile(path, "utf8"), platform));
+  }
   console.log(
     "\nThis summary has no titles, names, scores, dates or URLs. Check it before sharing.",
   );

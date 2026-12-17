@@ -713,3 +713,33 @@ test("every supported fixture report passes the saveImport payload check", async
     importPayload(r);
   }
 });
+
+test("saved portal tables may open with a title row above the header", async () => {
+  const page = fixture("titlerow-grades.html");
+  assert.equal(detectAdapter(page), infiniteCampus);
+  const r = await run(infiniteCampus, page);
+  assert.deepEqual(
+    r.courses[0].assignments.map((a) => [a.title, a.status]),
+    [
+      ["Cell model", "graded"],
+      ["Enzyme lab", "pending"],
+    ],
+  );
+  // A roster header below a title row is still refused.
+  await zeroSaves(
+    infiniteCampus,
+    "<!doctype html><h2>Synthetic Biology</h2><table><tr><td>Class roster</td></tr>" +
+      "<tr><th>Student</th><th>Assignment</th><th>Score</th></tr>" +
+      "<tr><td>Synthetic A</td><td>Quiz</td><td>9</td></tr></table>",
+    "MULTIPLE_STUDENTS",
+  );
+});
+
+test("an attendance-only page yields no invented course", async () => {
+  await zeroSaves(
+    infiniteCampus,
+    "<!doctype html><title>Attendance | Infinite Campus</title><table>" +
+      "<tr><th>Date</th><th>Attendance</th></tr><tr><td>12/01/2026</td><td>Absent</td></tr></table>",
+    "NO_COURSES",
+  );
+});
