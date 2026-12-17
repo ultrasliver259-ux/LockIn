@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   importPayload,
   validateSource,
@@ -34,7 +34,31 @@ export interface Pending {
   model: string;
   micros: number;
 }
+export type ChatGptRequest = Pick<
+  TutorRequest,
+  "model" | "mode" | "text" | "active_assessment"
+> & { consent: boolean };
+export interface ChatGptStatus {
+  connected: boolean;
+  planUsageGranted: boolean;
+}
+export interface ChatGptModel {
+  slug: string;
+  display_name: string;
+}
 export const desktop = {
+  chatgptConnect: (eligibleAndConsented: boolean) =>
+    invoke<ChatGptStatus>("chatgpt_connect", { eligibleAndConsented }),
+  chatgptStatus: () => invoke<ChatGptStatus>("chatgpt_status"),
+  chatgptDisconnect: () => invoke<boolean>("chatgpt_disconnect"),
+  chatgptModels: () => invoke<ChatGptModel[]>("chatgpt_models"),
+  chatgptAsk: (
+    request: ChatGptRequest,
+    receiveText: (delta: string) => void,
+  ) => {
+    const onText = new Channel<string>(receiveText);
+    return invoke<void>("chatgpt_ask", { request, onText });
+  },
   importFile: (
     file: File,
     parser: ExportParser,
@@ -99,6 +123,20 @@ const errors = [
   "CONSENT_REQUIRED",
   "INVALID_IMPORT",
   "ACCESS_DENIED",
+  "CHATGPT_AUTH_FAILED",
+  "CHATGPT_AUTH_TIMEOUT",
+  "CHATGPT_BROWSER_FAILED",
+  "CHATGPT_REAUTH_REQUIRED",
+  "CHATGPT_CONSENT_DECLINED",
+  "CHATGPT_SESSION_BUSY",
+  "PLAN_LIMIT",
+  "PLAN_USAGE_UNAVAILABLE",
+  "PLAN_INELIGIBLE",
+  "PLAN_RATE_LIMITED",
+  "PROVIDER_STREAM_FAILED",
+  "INVALID_PROVIDER_STREAM",
+  "PROVIDER_STREAM_INCOMPLETE",
+  "PROVIDER_STREAM_TOO_LARGE",
   "INVALID_COURSE",
   "INVALID_SETTINGS",
   "BUDGET_EXCEEDED",

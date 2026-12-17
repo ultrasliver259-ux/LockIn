@@ -69,3 +69,19 @@ AttendanceRecord fields are courseId (null or an imported course), date (nullabl
 Legacy desktop.importFile still returns a count and saves courses only. Its optional fourth argument {replaceAllForSource: confirmedSource} must match the parser source. Prefer the report calls to avoid reparsing a preview.
 
 errorCode recognizes ABORTED for AbortError, CONSENT_REQUIRED, INVALID_IMPORT, INVALID_SOURCE and ACCESS_DENIED. For INVALID_EXPORT or EXPORT_TOO_LARGE, exportReason returns an allowlisted reason or undefined. Known reasons are UNSUPPORTED_FORMAT, MALFORMED_JSON, MALFORMED_CSV, MISSING_COLUMNS, MULTIPLE_STUDENTS, AMBIGUOUS_RECORDS, NO_COURSES and TOO_LARGE. Never display the raw exception.
+
+## ChatGPT plan tutoring
+
+The local main webview can use the following additive desktop methods. The frontend owns the eligibility, privacy disclosure, and explicit consent screens. The approved flow requires the student to meet the applicable minimum age, obtain parental permission where required, and review what will be sent before each request. Limit requests to tutoring, practice, or feedback. Keep imported records out of the prompt unless the student has selected and approved the specific text.
+
+| Method | Result |
+| --- | --- |
+| chatgptConnect(eligibleAndConsented) | Local connection status after the system-browser flow |
+| chatgptStatus() | {connected, planUsageGranted} from the local session |
+| chatgptModels() | Account-specific model choices with slug and display_name |
+| chatgptAsk(request, receiveText) | Incremental plain-text deltas. The promise resolves after stream completion. |
+| chatgptDisconnect() | boolean indicating whether remote revocation was confirmed. False means local access was cleared but remote revocation was unconfirmed. |
+
+ChatGptRequest uses model, mode, text and active_assessment from TutorRequest plus consent. Display text as inert content and identify unfinished replies if the command rejects. Treat PLAN_LIMIT, PLAN_RATE_LIMITED, PLAN_USAGE_UNAVAILABLE, PLAN_INELIGIBLE and CHATGPT_REAUTH_REQUIRED separately. Link to ChatGPT Settings → Usage for plan limits. A failed call requires a new user action. The plan route uses the user's ChatGPT allowance or configured credits and records zero API microdollars. Keep the existing ask method for API-key and Ollama requests.
+
+The implementation supports one saved connection. Disconnect before choosing a different account. Access tokens remain in the Rust process and the OS credential store protects the refresh token. The browser callback times out after three minutes. The API requests have a one-minute timeout and a 1 MiB stream cap. There is currently no explicit frontend cancel command. The backend has synthetic test coverage. Live sign-in, revocation and OS-vault behavior require verification with an eligible test account before release.

@@ -1,7 +1,10 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
+pub mod chatgpt;
+pub mod classroom;
 pub mod imports;
+pub mod responses_stream;
 pub mod tutor;
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub struct Store(Mutex<Connection>);

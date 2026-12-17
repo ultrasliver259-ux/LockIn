@@ -181,23 +181,113 @@ test("a second file clears the previous preview before it is read", async ({
   await expect(page.getByText("Old course")).toHaveCount(0);
 });
 
-test("ChatGPT sign-in is marked unavailable and does not collect a password", async ({
+test("browser preview cannot connect ChatGPT or collect a password", async ({
   page,
 }) => {
   await useSample(page);
   await page.goto("/#/providers");
   const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
-  await expect(panel).toContainText("Under investigation");
+  await expect(panel).toContainText("Desktop only");
   await expect(panel).toContainText("will not ask for a ChatGPT password");
   await expect(panel.locator("input[type=password]")).toHaveCount(0);
   await expect(
-    panel.getByRole("button", { name: "Disconnect" }),
-  ).toBeDisabled();
+    panel.getByRole("button", { name: "Continue with ChatGPT" }),
+  ).toHaveCount(0);
   await expect(page.getByLabel("API key")).toHaveAttribute("type", "password");
   await expect(page.getByLabel("API key")).toHaveValue("");
   await expect(
     page.getByRole("button", { name: "Send a connection probe" }),
   ).toBeDisabled();
+});
+
+test("desktop ChatGPT connection requires consent and supports disconnect", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    const app = window as unknown as {
+      isTauri: boolean;
+      chatGptCalls: typeof calls;
+      finishChatGptSignIn: () => void;
+      __TAURI_INTERNALS__: {
+        invoke: (
+          command: string,
+          args: Record<string, unknown>,
+        ) => Promise<unknown>;
+      };
+    };
+    app.isTauri = true;
+    app.chatGptCalls = calls;
+    localStorage.setItem(
+      "lockin.preferences.v1",
+      JSON.stringify({ onboarded: true, desk: "saved" }),
+    );
+    app.__TAURI_INTERNALS__ = {
+      invoke: async (command, args) => {
+        calls.push({ command, args });
+        switch (command) {
+          case "chatgpt_status":
+            return { connected: false, planUsageGranted: false };
+          case "chatgpt_connect":
+            return new Promise((resolve) => {
+              app.finishChatGptSignIn = () =>
+                resolve({ connected: true, planUsageGranted: true });
+            });
+          case "chatgpt_models":
+            return [{ slug: "mock-model", display_name: "Fixture model" }];
+          case "chatgpt_disconnect":
+            return false;
+          case "has_key":
+            return false;
+          case "usage":
+            return { tokens: 0, micros: 0, unconfirmed: 0 };
+          default:
+            return [];
+        }
+      },
+    };
+  });
+  await page.goto("/#/providers");
+  const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
+  const connect = panel.getByRole("button", { name: "Continue with ChatGPT" });
+  await expect(connect).toBeDisabled();
+  await panel.getByRole("checkbox", { name: /at least 13/ }).check();
+  await expect(connect).toBeDisabled();
+  await panel
+    .getByRole("checkbox", { name: /authorize eligible plan usage/ })
+    .check();
+  await connect.click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Complete sign-in in your system browser.",
+  );
+  await page.evaluate(() =>
+    (
+      window as unknown as { finishChatGptSignIn: () => void }
+    ).finishChatGptSignIn(),
+  );
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Check available models" }).click();
+  await expect(panel.getByText("Fixture model")).toBeVisible();
+  await panel.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText(
+    "Local access was cleared",
+  );
+  await expect(panel.getByText("Fixture model")).toHaveCount(0);
+  await expect(connect).toBeDisabled();
+  const calls = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          chatGptCalls: { command: string; args: unknown }[];
+        }
+      ).chatGptCalls,
+  );
+  expect(calls.filter((call) => call.command.startsWith("chatgpt_"))).toEqual([
+    { command: "chatgpt_status", args: {} },
+    { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
+    { command: "chatgpt_models", args: {} },
+    { command: "chatgpt_disconnect", args: {} },
+  ]);
 });
 
 test("tutor blocks uncertain requests and keeps flashcards local", async ({

@@ -68,7 +68,7 @@ The Algebra II sample still projects `51%` to `91.0%` when Graphing lines receiv
 - Import timestamps. They are the time this app noted a successful import, not a database audit log.
 - Example model names. There is no model catalog request.
 - Connection testing. The button sends one short tutor request and spends the lifetime budget. There is no separate free connectivity check.
-- Sign in with ChatGPT. The panel is visible for OpenAI and marked under investigation. It has no password field and the disconnect control stays disabled.
+- Sign in with ChatGPT is in the OpenAI provider panel. The desktop flow asks for age eligibility and plan consent, then opens the system browser. Use the panel to check model availability and disconnect.
 - Google Classroom, Infinite Campus, and Jupiter Ed imports, and any automatic school sync. Those controls stay disabled until a parser is registered and verified.
 
 ## Tests

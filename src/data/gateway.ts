@@ -36,6 +36,11 @@ async function call<T>(run: () => Promise<T>): Promise<Result<T>> {
 }
 
 export const gateway = {
+  chatGptStatus: () => call(desktop.chatgptStatus),
+  connectChatGpt: (confirmed: boolean) =>
+    call(() => desktop.chatgptConnect(confirmed)),
+  disconnectChatGpt: () => call(desktop.chatgptDisconnect),
+  chatGptModels: () => call(desktop.chatgptModels),
   loadCourses: () => call(() => desktop.list()),
   saveCourses: (courses: readonly Course[]) =>
     call(() => desktop.save(courses)),
