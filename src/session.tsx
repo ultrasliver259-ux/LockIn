@@ -40,6 +40,7 @@ export type TutorMessage = {
   role: "user" | "assistant";
   text: string;
   at: number;
+  unfinished?: boolean;
 };
 
 export type Thread = {

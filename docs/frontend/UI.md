@@ -21,7 +21,7 @@ Appearance, class colors, estimates, and the desk choice live in `localStorage` 
 | Calendar | Month grid of due dates. |
 | Study planner | Session-sized blocks that fit a local minute budget. |
 | Analytics | GPA scenarios and per-course percent. |
-| Tutor | Class threads, provider and model fields, practice, flashcards, and a usage pill. |
+| Tutor | Class threads, provider and model fields, practice, flashcards, and a usage pill. A connected ChatGPT account is a separate provider. |
 | Notices | Local reminders derived from the courses on screen. These are not push notifications. |
 | Schools | Source cards, file import, preview, validation, duplicate ids, and a locally noted import time. |
 | Providers | The seven routes, masked keys, presence checks, a billed connection probe, lifetime ceiling, rate, and usage. |
@@ -66,9 +66,9 @@ The Algebra II sample still projects `51%` to `91.0%` when Graphing lines receiv
 - Tutor threads, flashcards, and text attachments. They last for the page session.
 - Grade notes. The database replaces a course snapshot, so the page can only compare snapshots it has seen. Optional notes stay in preferences when "Remember grade notes" is on.
 - Import timestamps. They are the time this app noted a successful import, not a database audit log.
-- Example model names. There is no model catalog request.
+- Example model names for API-key and Ollama routes. The ChatGPT Account provider uses the models reported for the connected account.
 - Connection testing. The button sends one short tutor request and spends the lifetime budget. There is no separate free connectivity check.
-- Sign in with ChatGPT is in the OpenAI provider panel. The desktop flow asks for age eligibility and plan consent, then opens the system browser. Use the panel to check model availability and disconnect.
+- Sign in with ChatGPT is in the OpenAI provider panel. The desktop flow asks for age eligibility and plan consent, then opens the system browser. Use the panel to check model availability and disconnect. Tutor can send on that account only while it is connected. Plan limits stay on the account route. Live account replies still need a desktop check.
 - Google Classroom, Infinite Campus, and Jupiter Ed imports, and any automatic school sync. Those controls stay disabled until a parser is registered and verified.
 
 ## Tests
@@ -80,4 +80,4 @@ npm run build
 npm run e2e
 ```
 
-Set `CHROMIUM_PATH` when Playwright should use an installed Chrome or Chromium. Unit tests cover grading projections, provider validation, preference normalization, the import preview rules, tutor text limits, and accent contrast. Playwright covers the sample projection, navigation, assignment filters, the unavailable school sync, the ChatGPT panel, tutor gating, reduced motion, and serious accessibility violations on the main screens.
+Set `CHROMIUM_PATH` when Playwright should use an installed Chrome or Chromium. Unit tests cover grading projections, provider validation, preference normalization, the import preview rules, tutor text limits, and accent contrast. Playwright covers the sample projection, navigation, assignment filters, the unavailable school sync, the ChatGPT panel, tutor gating, mocked ChatGPT account streaming, reduced motion, and serious accessibility violations on the main screens.

@@ -125,6 +125,50 @@ export function explain(code: string, provider?: ProviderId) {
       detail:
         "LockIn did not send the text. Confirm that you want it sent, then try again.",
     },
+    PLAN_LIMIT: {
+      title: "The ChatGPT plan allowance is used up",
+      detail:
+        "This request was not sent. The ChatGPT plan allowance is used up. Reset the allowance or upgrade the plan in ChatGPT Settings → Usage. LockIn will not send this request through a paid API.",
+    },
+    PLAN_RATE_LIMITED: {
+      title: "ChatGPT is limiting requests",
+      detail:
+        "Wait before trying again. This request stayed on the ChatGPT account.",
+    },
+    PLAN_USAGE_UNAVAILABLE: {
+      title: "ChatGPT could not check plan usage",
+      detail: "Try again later. This request stayed on the ChatGPT account.",
+    },
+    PLAN_INELIGIBLE: {
+      title: "This ChatGPT account cannot use plan tutoring",
+      detail:
+        "The account or workspace is ineligible for plan usage. This request stayed on the ChatGPT account.",
+    },
+    CHATGPT_REAUTH_REQUIRED: {
+      title: "ChatGPT needs you to sign in again",
+      detail:
+        "The saved connection is no longer valid. Reconnect on the Providers screen. This request stayed on the ChatGPT account.",
+    },
+    PROVIDER_STREAM_FAILED: {
+      title: "The reply did not finish",
+      detail:
+        "ChatGPT stopped sending text. Any partial reply is marked unfinished. Send again if you want another reply.",
+    },
+    INVALID_PROVIDER_STREAM: {
+      title: "The reply could not be read",
+      detail:
+        "The account stream was not valid text. Any partial reply is marked unfinished.",
+    },
+    PROVIDER_STREAM_INCOMPLETE: {
+      title: "The reply stopped early",
+      detail:
+        "The account stream ended before the reply was finished. The text already shown stays marked unfinished.",
+    },
+    PROVIDER_STREAM_TOO_LARGE: {
+      title: "The reply is too large",
+      detail:
+        "LockIn stopped reading the account stream at its size limit. The partial reply is unfinished.",
+    },
     INVALID_IMPORT: {
       title: "The import was rejected",
       detail:
