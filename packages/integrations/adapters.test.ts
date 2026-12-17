@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { grade, importExport, prioritize } from "../core/index.ts";
+import { importPayload } from "../core/metadata.ts";
 import type { Course } from "@lockin/core";
 import {
   adapters,
@@ -61,7 +62,7 @@ test("Google Classroom Takeout: grades, missing, submitted, extra credit", async
     earned: 18,
   });
   assert.equal(t("Mitosis worksheet").status, "missing");
-  assert.equal(t("Genetics reading questions").status, "pending");
+  assert.equal(t("Genetics reading questions").status, "submitted");
   assert.deepEqual(
     [t("Science fair visit").status, t("Science fair visit").possible],
     ["bonus", 0],
@@ -473,6 +474,26 @@ test("attendance labels are stored as clean single-line text", async () => {
   assert.ok(Array.from(a.label).length <= 80);
 });
 
+test("turned-in work without a grade is submitted and left out of the grade", async () => {
+  const r = await run(
+    jupiterEd,
+    "course,assignment,status,score,possible\nM,Quiz,,8,10\nM,Essay,Turned in,,20\n" +
+      "M,Lab,Not submitted,,5\nM,Poster,Not yet turned in,,5\nM,Report,Submitted,,0\n",
+  );
+  const c = r.courses[0];
+  assert.deepEqual(
+    c.assignments.map((a) => [a.title, a.status]),
+    [
+      ["Quiz", "graded"],
+      ["Essay", "submitted"],
+      ["Lab", "pending"],
+      ["Poster", "pending"],
+    ],
+  );
+  assert.equal(grade(c), 80);
+  assert.ok(!prioritize([c], Date.now()).some((p) => p.title === "Essay"));
+});
+
 test("large inferred extra credit is flagged for review", async () => {
   const r = await run(
     jupiterEd,
@@ -663,4 +684,27 @@ test("preview reads check the byte size before reading", async () => {
     ),
     "TOO_LARGE",
   );
+});
+
+test("every fixture report passes the saveImport payload check", async () => {
+  const files = [
+    "gclassroom-takeout.json",
+    "gclassroom-api.json",
+    "infinitecampus-grades.html",
+    "jupitered-grades.html",
+    "lockin-template.csv",
+  ];
+  let checked = 0;
+  for (const f of files)
+    for (const adapter of [googleClassroom, infiniteCampus, jupiterEd]) {
+      let r: ImportReport;
+      try {
+        r = await run(adapter, fixture(f));
+      } catch {
+        continue; // format not handled by this adapter
+      }
+      importPayload(r);
+      checked++;
+    }
+  assert.ok(checked >= 5);
 });

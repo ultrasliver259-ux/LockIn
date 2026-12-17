@@ -193,6 +193,11 @@ export interface Context {
 const cell = (row: string[], i: number | undefined) =>
   i === undefined ? "" : (row[i] ?? "").trim();
 
+// Status text that says the student handed the work in.
+const TURNED_IN = /\b(?:turned in|handed in|submitted)\b/i;
+const NOT_TURNED_IN =
+  /\b(?:not|never|un)[\s-]*(?:yet[\s-]+)?(?:turned in|handed in|submitted)\b/i;
+
 export function rowToAssignment(
   row: string[],
   c: Columns,
@@ -254,6 +259,12 @@ export function rowToAssignment(
   if (flagMissing || score.kind === "missing")
     return { ...base, status: "missing", possible };
   if (earned !== null) return { ...base, status: "graded", earned, possible };
+  if (
+    score.kind !== "other" &&
+    TURNED_IN.test(statusText) &&
+    !NOT_TURNED_IN.test(statusText)
+  )
+    return { ...base, status: "submitted", possible };
   return { ...base, status: "pending", possible };
 }
 

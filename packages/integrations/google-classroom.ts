@@ -60,8 +60,6 @@ function dueOf(work: Json, now: number): number | null {
   return Number.isSafeInteger(ms) ? ms : null;
 }
 
-const SUBMITTED = new Set(["TURNED_IN", "RETURNED"]);
-
 function toRaw(
   work: Json,
   submission: Json | undefined,
@@ -88,8 +86,8 @@ function toRaw(
   }
   if (!possible || possible <= 0) return null;
   if (state === "RETURNED") return null; // returned without a grade
-  if (state && SUBMITTED.has(state))
-    return { ...base, status: "pending", possible };
+  // Turned in and not yet graded: shown, but left out of the grade.
+  if (state === "TURNED_IN") return { ...base, status: "submitted", possible };
   const status = due !== null && due < now ? "missing" : "pending";
   return { ...base, status, possible };
 }
