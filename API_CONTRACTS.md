@@ -42,3 +42,30 @@ Save settings once before paid requests. limit_micros is a global lifetime limit
 Each paid call reserves serialized request bytes plus the output limit and 512 units of overhead at that rate. OpenAI allows 2048 completion tokens including reasoning. Other providers request 512. Reported tokens replace the estimate even if the reply is empty. HTTP 400, 401, 403, 404, 422 and 429 release the reservation. Ambiguous failures retain it. Never automatically retry an empty or uncertain response.
 
 Use errorCode(error) from src/ipc.ts to map rejections to stable codes. Handle BUDGET_EXCEEDED, INVALID_SETTINGS, CREDENTIAL_UNAVAILABLE, PROVIDER_REJECTED, PROVIDER_UNCONFIRMED and EMPTY_RESPONSE separately. IPC_FAILURE covers unrecognized transport or decoding errors. Never display raw error objects.
+
+## School imports and permissions, schema v3
+
+Only the local main webview in the main window may invoke app commands. No remote origins receive capabilities. Access failures at the Tauri boundary may arrive before application error mapping.
+
+The existing Course shape now accepts `submitted` with positive possible points and no earned field. It is excluded from grades and the study queue until graded. Adapters should use this for ungraded turned-in work once both changes are available. Continue to display it in course details.
+
+Grok Build owns the preview and confirmation. Claude owns file parsing. Astra owns the shared types in packages/core/metadata.ts, desktop client and transactional persistence. No adapter dependency is required.
+
+1. Check the 5 MiB limit before reading the selected file. Let the student confirm platform, account and term. Display the parsed report once, rendering warnings and labels as plain text. Do not send them to AI.
+2. Warn that even an ordinary upsert overwrites all assignments in a matching course. Use `await desktop.saveImport(report, signal)` to save the exact confirmed preview. Review skipped records and missing work before accepting any partial snapshot.
+3. Only for a verified complete export, list affected courses and request a separate “Replace all courses and attendance for this platform” confirmation. Call `await desktop.replaceSource(report.source, report.courses, report, signal)` using that same courses array. A source represents a whole platform in one local profile. Never combine accounts, terms or partial exports in this mode. An empty list or an empty course is rejected.
+4. Reload desktop.list() and desktop.importMetadata(source). Cancellation is effective up to dispatch. Once the transaction starts, wait for the result. Avoid concurrent saves from multiple previews.
+
+| Desktop client | IPC payload | Result |
+| --- | --- | --- |
+| saveImport(report, signal?) | save_import {courses, attendance, provenance} | void |
+| replaceSource(source, courses, report?, signal?) | replace_source {source, courses, attendance?, provenance?} | void |
+| importMetadata(source) | import_metadata {source} | {provenance, attendance} |
+
+ImportSnapshot contains source, format, parsedAt, exportedAt, courses and attendance. The client maps parsedAt to importedAt and sends only these provenance fields with source and format. Timestamps are integer Unix milliseconds in the JavaScript Date range. exportedAt may be null. The read response includes courseId on each provenance entry. Identifiers for source and format use 1–64 lowercase ASCII letters, digits, underscores or hyphens. Every course ID starts with the exact source and colon followed by a nonblank suffix.
+
+AttendanceRecord fields are courseId (null or an imported course), date (nullable timestamp), status (present, absent, tardy, excused or other), excused (boolean or null) and label (1–80 characters, no controls). Identical events coalesce. Partial saves retain earlier events. Replacement with report metadata replaces all source attendance, even for an empty attendance array. A courses-only replacement preserves attendance for retained courses and unlinked events. Deleting a course cascades to its provenance and linked events. Ordinary save_courses keeps provenance as the last import record.
+
+Legacy desktop.importFile still returns a count and saves courses only. Its optional fourth argument {replaceAllForSource: confirmedSource} must match the parser source. Prefer the report calls to avoid reparsing a preview.
+
+errorCode recognizes ABORTED for AbortError, CONSENT_REQUIRED, INVALID_IMPORT, INVALID_SOURCE and ACCESS_DENIED. For INVALID_EXPORT or EXPORT_TOO_LARGE, exportReason returns an allowlisted reason or undefined. Known reasons are UNSUPPORTED_FORMAT, MALFORMED_JSON, MALFORMED_CSV, MISSING_COLUMNS, MULTIPLE_STUDENTS, AMBIGUOUS_RECORDS, NO_COURSES and TOO_LARGE. Never display the raw exception.
