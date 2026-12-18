@@ -4,8 +4,55 @@ use std::collections::BTreeMap;
 
 const MAX_BYTES: usize = 1024 * 1024;
 const INVALID: &str = "INVALID_PROVIDER_STREAM";
-/// Distinct event names recorded for diagnostics; later names count as "other".
-const MAX_KINDS: usize = 24;
+/// Event names a diagnostic may show. Anything else is counted as "other", so a
+/// copied diagnostic can never carry provider-chosen or user-derived text.
+const EVENT_NAMES: &[&str] = &[
+    "response.created",
+    "response.in_progress",
+    "response.queued",
+    "response.output_item.added",
+    "response.output_item.done",
+    "response.content_part.added",
+    "response.content_part.done",
+    "response.output_text.delta",
+    "response.output_text.done",
+    "response.refusal.delta",
+    "response.refusal.done",
+    "response.reasoning_summary_part.added",
+    "response.reasoning_summary_part.done",
+    "response.reasoning_summary_text.delta",
+    "response.reasoning_summary_text.done",
+    "response.completed",
+    "response.incomplete",
+    "response.failed",
+    "error",
+];
+
+/// Provider error codes a diagnostic may show; any other code is "other".
+const PROVIDER_CODES: &[&str] = &[
+    "subscription_sharing_usage_limit_exceeded",
+    "subscription_sharing_usage_unavailable",
+    "subscription_sharing_user_not_eligible",
+    "subscription_sharing_v2_client_not_enabled",
+    "invalid_request_error",
+    "invalid_request",
+    "unsupported_parameter",
+    "model_not_found",
+    "invalid_api_key",
+    "insufficient_quota",
+    "rate_limit_exceeded",
+    "server_error",
+    "invalid_grant",
+    "invalid_token",
+    "token_expired",
+];
+
+fn known(list: &[&'static str], value: &str) -> &'static str {
+    list.iter()
+        .find(|item| **item == value)
+        .copied()
+        .unwrap_or("other")
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
@@ -21,27 +68,18 @@ pub struct Decoder {
     started: bool,
     completed: bool,
     error: Option<&'static str>,
-    kinds: BTreeMap<String, u32>,
+    kinds: BTreeMap<&'static str, u32>,
+    provider_code: Option<&'static str>,
 }
 
-/// Accept only short identifier-like strings, so diagnostics never carry free text.
-pub fn identifier(value: &str) -> Option<String> {
-    let ok = !value.is_empty()
-        && value.len() <= 100
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b':'));
-    ok.then(|| value.to_owned())
-}
-
-/// The provider's own error code, if it is a safe identifier.
-pub fn provider_code(value: &Value) -> Option<String> {
+/// The provider's error code from an error object, reduced to a known value or "other".
+pub fn provider_code(value: &Value) -> Option<&'static str> {
     value["response"]["error"]["code"]
         .as_str()
         .or_else(|| value["error"]["code"].as_str())
         .or_else(|| value["code"].as_str())
         .or_else(|| value["error"].as_str())
-        .and_then(identifier)
+        .map(|code| known(PROVIDER_CODES, code))
 }
 
 /// Map an OpenAI error object (HTTP body, `error` event or `response.failed`) to a LockIn code.
@@ -124,10 +162,12 @@ impl Decoder {
             return Err(INVALID);
         };
         match value["type"].as_str() {
-            Some(kind) => self.count(kind),
+            Some(kind) => self.count(known(EVENT_NAMES, kind)),
             None => self.count("untyped"),
         }
-        let event = classify(&value)?;
+        let event = classify(&value).inspect_err(|_| {
+            self.provider_code = provider_code(&value);
+        })?;
         if self.completed {
             // Nothing may add text after the response finished; other events are ignored.
             return match event {
@@ -140,8 +180,13 @@ impl Decoder {
     }
 
     /// Event names seen so far with their counts. Holds no payload text.
-    pub fn kinds(&self) -> &BTreeMap<String, u32> {
+    pub fn kinds(&self) -> &BTreeMap<&'static str, u32> {
         &self.kinds
+    }
+
+    /// The allowlisted provider code of a terminal `error` or `response.failed` event.
+    pub fn provider_code(&self) -> Option<&'static str> {
+        self.provider_code
     }
 
     pub fn completed(&self) -> bool {
@@ -152,13 +197,8 @@ impl Decoder {
         self.bytes
     }
 
-    fn count(&mut self, kind: &str) {
-        let key = if self.kinds.contains_key(kind) || self.kinds.len() < MAX_KINDS {
-            identifier(kind).unwrap_or_else(|| "other".into())
-        } else {
-            "other".into()
-        };
-        *self.kinds.entry(key).or_default() += 1;
+    fn count(&mut self, kind: &'static str) {
+        *self.kinds.entry(kind).or_default() += 1;
     }
 
     pub fn finish(&self) -> Result<(), &'static str> {
@@ -315,11 +355,7 @@ mod tests {
         let mut decoder = Decoder::default();
         decoder.push(wire.as_bytes()).unwrap();
         decoder.finish().unwrap();
-        let kinds: Vec<_> = decoder
-            .kinds()
-            .iter()
-            .map(|(k, n)| (k.as_str(), *n))
-            .collect();
+        let kinds: Vec<_> = decoder.kinds().iter().map(|(k, n)| (*k, *n)).collect();
         assert_eq!(
             kinds,
             [
@@ -332,13 +368,20 @@ mod tests {
         );
         assert!(decoder.completed());
         assert_eq!(decoder.bytes(), wire.len());
-        assert_eq!(
-            provider_code(&serde_json::json!({"error": {"code": "a b"}})),
-            None
-        );
+        let mut failed = Decoder::default();
+        let _ =
+            failed.push(b"data: {\"type\":\"error\",\"error\":{\"code\":\"student-12345\"}}\n\n");
+        assert_eq!(failed.provider_code(), Some("other"));
+        assert_eq!(failed.kinds().get("error"), Some(&1));
+        for value in ["student-12345", "sk-proj-abc123", "a b"] {
+            assert_eq!(
+                provider_code(&serde_json::json!({"error": {"code": value}})),
+                Some("other")
+            );
+        }
         assert_eq!(
             provider_code(&serde_json::json!({"error": "invalid_grant"})),
-            Some("invalid_grant".into())
+            Some("invalid_grant")
         );
     }
 

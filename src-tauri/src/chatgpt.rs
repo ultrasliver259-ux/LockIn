@@ -1,6 +1,6 @@
 //! OpenAI's documented open-source Sign in with ChatGPT flow.
 use crate::{
-    responses_stream::{error_code, identifier, provider_code, Decoder, Event},
+    responses_stream::{error_code, provider_code, Decoder, Event},
     tutor::{self, Mode},
     Result, Store,
 };
@@ -71,19 +71,18 @@ pub struct ChatGpt {
     last: std::sync::Mutex<Option<StreamDiagnostic>>,
 }
 
-/// What the last `chatgpt_ask` saw on the wire, for support. It holds identifiers,
-/// counts and flags only: never tokens, prompt text, reply text or error messages.
+/// What the last `chatgpt_ask` saw on the wire, for support. Every string is one
+/// of a fixed set of known values or "other", so a copied diagnostic cannot carry
+/// tokens, prompt or reply text, provider messages, the model or a request ID.
 /// It lives in memory until the app closes and is never written to disk.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct StreamDiagnostic {
-    model: Option<String>,
     http_status: Option<u16>,
-    content_type: Option<String>,
-    request_id: Option<String>,
-    events: BTreeMap<String, u32>,
+    content_type: Option<&'static str>,
+    events: BTreeMap<&'static str, u32>,
     bytes: usize,
     completed: bool,
-    provider_code: Option<String>,
+    provider_code: Option<&'static str>,
     code: Option<&'static str>,
 }
 
@@ -92,23 +91,30 @@ impl StreamDiagnostic {
         self.events = decoder.kinds().clone();
         self.bytes = decoder.bytes();
         self.completed = decoder.completed();
+        if decoder.provider_code().is_some() {
+            self.provider_code = decoder.provider_code();
+        }
     }
 }
 
-/// The media type of a response, lower-cased and without parameters.
-fn media_type(response: &Response) -> Option<String> {
-    let value = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)?
+/// Largest JSON body read when a 2xx reply is not a stream.
+const JSON_LIMIT: usize = 65_536;
+
+/// The media type of a response, reduced to a known value or "other".
+fn media_type(response: &Response) -> Option<&'static str> {
+    let value = response.headers().get(reqwest::header::CONTENT_TYPE)?;
+    let media = value
         .to_str()
-        .ok()?;
-    let media = value.split(';').next()?.trim().to_ascii_lowercase();
-    let safe = !media.is_empty()
-        && media.len() <= 100
-        && media
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'+' | b'.' | b'-'));
-    Some(if safe { media } else { "other".into() })
+        .ok()
+        .and_then(|v| v.split(';').next())
+        .map(|v| v.trim().to_ascii_lowercase());
+    Some(match media.as_deref() {
+        Some("text/event-stream") => "text/event-stream",
+        Some("application/json") => "application/json",
+        Some("text/plain") => "text/plain",
+        Some("text/html") => "text/html",
+        _ => "other",
+    })
 }
 
 #[derive(Serialize)]
@@ -192,15 +198,17 @@ fn stream_client() -> Result<Client> {
 }
 
 /// Read at most `limit` bytes of a body that is expected to be a small JSON error.
-async fn bounded_body(mut response: Response, limit: usize) -> Vec<u8> {
+/// Bodies over `limit` are cut there. A read error gives `None`, so a transport
+/// failure is never mistaken for a malformed body.
+async fn bounded_body(mut response: Response, limit: usize) -> Option<Vec<u8>> {
     let mut body = Vec::new();
-    while let Ok(Some(chunk)) = response.chunk().await {
+    while let Some(chunk) = response.chunk().await.ok()? {
         if body.len() + chunk.len() > limit {
             break;
         }
         body.extend_from_slice(&chunk);
     }
-    body
+    Some(body)
 }
 
 async fn value(mut response: Response) -> Result<Value> {
@@ -657,10 +665,7 @@ impl ChatGpt {
         request: PlanRequest,
         text: impl FnMut(String) -> Result<()> + Send,
     ) -> Result<()> {
-        let mut diagnostic = StreamDiagnostic {
-            model: identifier(&request.model),
-            ..Default::default()
-        };
+        let mut diagnostic = StreamDiagnostic::default();
         let result = self.ask_with(store, request, &mut diagnostic, text).await;
         diagnostic.code = result.err();
         *self
@@ -715,63 +720,58 @@ async fn reply(
     let status = response.status();
     diagnostic.http_status = Some(status.as_u16());
     diagnostic.content_type = media_type(&response);
-    diagnostic.request_id = response
-        .headers()
-        .get("x-request-id")
-        .and_then(|v| v.to_str().ok())
-        .and_then(identifier);
     if !status.is_success() {
-        let body = bounded_body(response, 65_536).await;
+        let body = bounded_body(response, JSON_LIMIT).await.unwrap_or_default();
         diagnostic.bytes = body.len();
         let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
         diagnostic.provider_code = provider_code(&body);
         return Err(rejection(status, &body));
     }
-    let mut first = Vec::new();
-    match diagnostic.content_type.as_deref() {
-        Some("text/event-stream") => {}
-        // OpenAI's devkit notes that this route can send valid SSE without a
-        // Content-Type, so an absent header is decided by the first bytes.
-        None => {
-            while first.iter().all(u8::is_ascii_whitespace) {
-                match response.chunk().await {
-                    Ok(Some(chunk)) => first.extend_from_slice(&chunk),
-                    _ => break,
-                }
-            }
-            if first.trim_ascii_start().first() == Some(&b'{') {
-                return Err(json_error(response, first, diagnostic).await);
-            }
-        }
+    // OpenAI's devkit notes that this route can send valid SSE without a
+    // Content-Type, so an absent header is decided by the first non-blank byte.
+    let mut sniff = match diagnostic.content_type {
+        Some("text/event-stream") => false,
+        None => true,
         // A 2xx JSON body can still carry an account error such as an exhausted allowance.
-        Some(_) => return Err(json_error(response, first, diagnostic).await),
-    }
+        Some(_) => return Err(json_error(response, &[], diagnostic).await),
+    };
     let mut decoder = Decoder::default();
     let mut output = false;
-    let id = store.reserve("chatgpt", model, 0, 0)?;
-    let mut chunk = Some(first);
+    let mut id = None;
     loop {
-        let bytes = match chunk.take() {
-            Some(bytes) => bytes,
-            None => match response.chunk().await {
-                Ok(Some(next)) => next.to_vec(),
-                Ok(None) => break,
-                Err(_) => {
-                    diagnostic.record(&decoder);
-                    return Err("PROVIDER_STREAM_INCOMPLETE");
-                }
-            },
+        let bytes = match response.chunk().await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => break,
+            Err(_) => {
+                diagnostic.record(&decoder);
+                return Err("PROVIDER_STREAM_INCOMPLETE");
+            }
         };
+        if sniff {
+            if let Some(start) = bytes.iter().position(|b| !b.is_ascii_whitespace()) {
+                sniff = false;
+                if bytes[start] == b'{' {
+                    let error = json_error(response, &bytes[start..], diagnostic).await;
+                    diagnostic.bytes += decoder.bytes() + start;
+                    return Err(error);
+                }
+            }
+        }
+        // Leading blank bytes go through the decoder too, so its byte bound covers them.
         let events = decoder.push(&bytes);
         diagnostic.record(&decoder);
-        for event in events? {
+        let events = events?;
+        if id.is_none() && !sniff {
+            id = Some(store.reserve("chatgpt", model, 0, 0)?);
+        }
+        for event in events {
             match event {
                 Event::Text(delta) => {
                     output |= !delta.trim().is_empty();
                     text(delta)?;
                 }
                 Event::Completed(tokens) => {
-                    if let Some(tokens) = tokens {
+                    if let (Some(tokens), Some(id)) = (tokens, id) {
                         store.settle(id, tokens, 0)?;
                     }
                 }
@@ -785,14 +785,22 @@ async fn reply(
     Ok(())
 }
 
-/// Classify a 2xx reply that is JSON instead of a stream.
+/// Classify a 2xx reply that is JSON instead of a stream. `start` holds bytes
+/// already read; the whole body, including them, is capped at `JSON_LIMIT`.
 async fn json_error(
     response: Response,
-    mut body: Vec<u8>,
+    start: &[u8],
     diagnostic: &mut StreamDiagnostic,
 ) -> &'static str {
-    let rest = bounded_body(response, 65_536usize.saturating_sub(body.len())).await;
-    body.extend_from_slice(&rest);
+    diagnostic.bytes = start.len();
+    if start.len() > JSON_LIMIT {
+        return "INVALID_PROVIDER_STREAM";
+    }
+    let mut body = start.to_vec();
+    let Some(rest) = bounded_body(response, JSON_LIMIT - start.len()).await else {
+        return "PROVIDER_STREAM_INCOMPLETE";
+    };
+    body.extend(rest);
     diagnostic.bytes = body.len();
     let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     diagnostic.provider_code = provider_code(&value);
@@ -937,7 +945,6 @@ mod tests {
         assert_eq!(text, "private answer");
         assert_eq!(diagnostic.http_status, Some(200));
         assert_eq!(diagnostic.content_type, None);
-        assert_eq!(diagnostic.request_id.as_deref(), Some("req_abc123"));
         assert!(diagnostic.completed);
         assert_eq!(diagnostic.events["response.output_text.delta"], 1);
         let shown = serde_json::to_string(&diagnostic).unwrap();
@@ -950,10 +957,7 @@ mod tests {
         let (result, text, diagnostic) = ask_served(raw).await;
         assert_eq!(result, Ok(()));
         assert_eq!(text, "private answer");
-        assert_eq!(
-            diagnostic.content_type.as_deref(),
-            Some("text/event-stream")
-        );
+        assert_eq!(diagnostic.content_type, Some("text/event-stream"));
     }
 
     #[tokio::test]
@@ -966,14 +970,14 @@ mod tests {
             assert_eq!(result, Err("PLAN_LIMIT"), "{header}");
             assert!(text.is_empty());
             assert_eq!(
-                diagnostic.provider_code.as_deref(),
+                diagnostic.provider_code,
                 Some("subscription_sharing_usage_limit_exceeded")
             );
         }
         let raw = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"output\":[]}".to_owned();
         let (result, _, diagnostic) = ask_served(raw).await;
         assert_eq!(result, Err("INVALID_PROVIDER_STREAM"));
-        assert_eq!(diagnostic.content_type.as_deref(), Some("application/json"));
+        assert_eq!(diagnostic.content_type, Some("application/json"));
     }
 
     #[tokio::test]
@@ -982,10 +986,7 @@ mod tests {
         let (result, _, diagnostic) = ask_served(raw).await;
         assert_eq!(result, Err("PROVIDER_REJECTED"));
         assert_eq!(diagnostic.http_status, Some(400));
-        assert_eq!(
-            diagnostic.provider_code.as_deref(),
-            Some("unsupported_parameter")
-        );
+        assert_eq!(diagnostic.provider_code, Some("unsupported_parameter"));
         assert!(!serde_json::to_string(&diagnostic)
             .unwrap()
             .contains("private"));
@@ -1002,6 +1003,58 @@ mod tests {
         assert_eq!(text, "private answer");
         assert!(!diagnostic.completed);
         assert_eq!(diagnostic.events.get("response.completed"), None);
+    }
+
+    #[tokio::test]
+    async fn sensitive_looking_values_never_reach_the_diagnostic() {
+        let raw = "HTTP/1.1 200 OK\r\ncontent-type: text/student-12345\r\nx-request-id: req_student-12345\r\nconnection: close\r\n\r\n{\"error\":{\"code\":\"sk-proj-abc123\"}}".to_owned();
+        let (result, _, diagnostic) = ask_served(raw).await;
+        assert_eq!(result, Err("PROVIDER_STREAM_FAILED"));
+        assert_eq!(diagnostic.content_type, Some("other"));
+        assert_eq!(diagnostic.provider_code, Some("other"));
+
+        let wire = "data: {\"type\":\"student-12345\"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"private answer\"}\n\ndata: {\"type\":\"error\",\"code\":\"sk-proj-abc123\",\"message\":\"private detail\"}\n\n";
+        let raw = format!(
+            "HTTP/1.1 200 OK\r\nx-request-id: req_student-12345\r\nconnection: close\r\n\r\n{wire}"
+        );
+        let (result, text, diagnostic) = ask_served(raw).await;
+        assert_eq!(result, Err("PROVIDER_STREAM_FAILED"));
+        assert!(text.is_empty() || text == "private answer");
+        assert_eq!(diagnostic.provider_code, Some("other"));
+        assert_eq!(diagnostic.events["other"], 1);
+        let shown = serde_json::to_string(&diagnostic).unwrap();
+        for secret in ["student", "sk-proj", "private", "req_", "gpt-test"] {
+            assert!(!shown.contains(secret), "{secret} in {shown}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_terminal_error_after_text_keeps_the_provider_code() {
+        let wire = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"part\"}\n\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n";
+        let raw = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{wire}"
+        );
+        let (result, text, diagnostic) = ask_served(raw).await;
+        assert_eq!(result, Err("PLAN_LIMIT"));
+        // Text that shares a network chunk with the error is not delivered.
+        assert!(text.is_empty() || text == "part");
+        assert_eq!(
+            diagnostic.provider_code,
+            Some("subscription_sharing_usage_limit_exceeded")
+        );
+        assert_eq!(diagnostic.events["response.failed"], 1);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_blank_prefix_is_bounded() {
+        let raw = format!(
+            "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{}{SSE}",
+            " ".repeat(1024 * 1024 + 1)
+        );
+        let (result, text, diagnostic) = ask_served(raw).await;
+        assert_eq!(result, Err("PROVIDER_STREAM_TOO_LARGE"));
+        assert!(text.is_empty());
+        assert!(diagnostic.bytes <= 1024 * 1024);
     }
 
     #[test]

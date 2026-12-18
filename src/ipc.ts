@@ -46,12 +46,13 @@ export interface ChatGptModel {
   slug: string;
   display_name: string;
 }
-/** Counts and identifiers from the last ChatGPT reply. Holds no prompt or reply text. */
+/**
+ * What the last ChatGPT reply looked like on the wire. Every string is a fixed
+ * known value or "other"; it holds no prompt, reply, model or request ID.
+ */
 export interface ChatGptDiagnostic {
-  model: string | null;
   http_status: number | null;
   content_type: string | null;
-  request_id: string | null;
   events: Record<string, number>;
   bytes: number;
   completed: boolean;
