@@ -1,8 +1,11 @@
 //! Incremental SSE decoder for text-only Responses API consumers.
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 const MAX_BYTES: usize = 1024 * 1024;
 const INVALID: &str = "INVALID_PROVIDER_STREAM";
+/// Distinct event names recorded for diagnostics; later names count as "other".
+const MAX_KINDS: usize = 24;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
@@ -18,6 +21,27 @@ pub struct Decoder {
     started: bool,
     completed: bool,
     error: Option<&'static str>,
+    kinds: BTreeMap<String, u32>,
+}
+
+/// Accept only short identifier-like strings, so diagnostics never carry free text.
+pub fn identifier(value: &str) -> Option<String> {
+    let ok = !value.is_empty()
+        && value.len() <= 100
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b':'));
+    ok.then(|| value.to_owned())
+}
+
+/// The provider's own error code, if it is a safe identifier.
+pub fn provider_code(value: &Value) -> Option<String> {
+    value["response"]["error"]["code"]
+        .as_str()
+        .or_else(|| value["error"]["code"].as_str())
+        .or_else(|| value["code"].as_str())
+        .or_else(|| value["error"].as_str())
+        .and_then(identifier)
 }
 
 /// Map an OpenAI error object (HTTP body, `error` event or `response.failed`) to a LockIn code.
@@ -88,10 +112,21 @@ impl Decoder {
 
     fn dispatch(&mut self) -> Result<Option<Event>, &'static str> {
         let data = self.data.strip_suffix(b"\n").unwrap_or(&self.data);
-        if data.trim_ascii().is_empty() || data == b"[DONE]" {
+        if data.trim_ascii().is_empty() {
             return Ok(None);
         }
-        let value: Value = serde_json::from_slice(data).map_err(|_| INVALID)?;
+        if data == b"[DONE]" {
+            self.count("done");
+            return Ok(None);
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(data) else {
+            self.count("unparseable");
+            return Err(INVALID);
+        };
+        match value["type"].as_str() {
+            Some(kind) => self.count(kind),
+            None => self.count("untyped"),
+        }
         let event = classify(&value)?;
         if self.completed {
             // Nothing may add text after the response finished; other events are ignored.
@@ -104,7 +139,29 @@ impl Decoder {
         Ok(event)
     }
 
-    pub fn finish(self) -> Result<(), &'static str> {
+    /// Event names seen so far with their counts. Holds no payload text.
+    pub fn kinds(&self) -> &BTreeMap<String, u32> {
+        &self.kinds
+    }
+
+    pub fn completed(&self) -> bool {
+        self.completed
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    fn count(&mut self, kind: &str) {
+        let key = if self.kinds.contains_key(kind) || self.kinds.len() < MAX_KINDS {
+            identifier(kind).unwrap_or_else(|| "other".into())
+        } else {
+            "other".into()
+        };
+        *self.kinds.entry(key).or_default() += 1;
+    }
+
+    pub fn finish(&self) -> Result<(), &'static str> {
         if let Some(error) = self.error {
             return Err(error);
         }
@@ -118,10 +175,11 @@ impl Decoder {
 
 fn classify(value: &Value) -> Result<Option<Event>, &'static str> {
     let Some(kind) = value["type"].as_str() else {
-        // An untyped error object is still an error, not malformed text.
+        // An untyped error object is still an error. Other untyped objects carry no
+        // text, so they are skipped like unknown event types, as OpenAI's devkit does.
         return match error_code(value) {
             Some(code) => Err(code),
-            None => Err(INVALID),
+            None => Ok(None),
         };
     };
     match kind {
@@ -229,13 +287,59 @@ mod tests {
     fn malformed_payloads_stay_invalid() {
         for wire in [
             "data: {not json}\n\n",
-            "data: {\"no_type\":true}\n\n",
             "data: {\"type\":\"response.output_text.delta\",\"delta\":5}\n\n",
         ] {
             assert_eq!(run(wire), (vec![], Err(INVALID)), "{wire}");
         }
         let late = format!("{DONE}{DELTA}");
         assert_eq!(run(&late), (vec![Event::Completed(Some(7))], Err(INVALID)));
+    }
+
+    #[test]
+    fn untyped_objects_without_errors_are_skipped() {
+        let wire = format!("data: {{\"no_type\":true}}\n\n{DELTA}{DONE}");
+        assert_eq!(
+            run(&wire),
+            (
+                vec![Event::Text("café ✓".into()), Event::Completed(Some(7))],
+                Ok(())
+            )
+        );
+    }
+
+    #[test]
+    fn diagnostics_record_event_names_only() {
+        let wire = format!(
+            "data: {{\"type\":\"response.created\"}}\n\ndata: {{\"type\":\"secret text here\"}}\n\n{DELTA}{DELTA}{DONE}data: [DONE]\n\n"
+        );
+        let mut decoder = Decoder::default();
+        decoder.push(wire.as_bytes()).unwrap();
+        decoder.finish().unwrap();
+        let kinds: Vec<_> = decoder
+            .kinds()
+            .iter()
+            .map(|(k, n)| (k.as_str(), *n))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("done", 1),
+                ("other", 1),
+                ("response.completed", 1),
+                ("response.created", 1),
+                ("response.output_text.delta", 2)
+            ]
+        );
+        assert!(decoder.completed());
+        assert_eq!(decoder.bytes(), wire.len());
+        assert_eq!(
+            provider_code(&serde_json::json!({"error": {"code": "a b"}})),
+            None
+        );
+        assert_eq!(
+            provider_code(&serde_json::json!({"error": "invalid_grant"})),
+            Some("invalid_grant".into())
+        );
     }
 
     #[test]

@@ -25,6 +25,7 @@
     "allow-chatgpt-status",
     "allow-chatgpt-disconnect",
     "allow-chatgpt-models",
-    "allow-chatgpt-ask"
+    "allow-chatgpt-ask",
+    "allow-chatgpt-diagnostic"
   ]
 }

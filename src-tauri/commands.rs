@@ -19,4 +19,5 @@
     "chatgpt_disconnect",
     "chatgpt_models",
     "chatgpt_ask",
+    "chatgpt_diagnostic",
 ]
