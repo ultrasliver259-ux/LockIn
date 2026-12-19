@@ -3,6 +3,7 @@ import { ChatGptPanel } from "./chatgpt-panel.tsx";
 import { explain, type ProviderId } from "../model/errors.ts";
 import {
   buildRoute,
+  cleanKey,
   dollarsToMicros,
   microsToDollarInput,
   providerInfo,
@@ -107,8 +108,14 @@ export function Providers() {
 
   async function saveKey() {
     if (!route.ok || provider === "ollama") return;
-    const key = draft;
-    const result = await session.storeKey(route.route, key.trim() ? key : null);
+    const key = cleanKey(draft);
+    if (!key) {
+      setAlert(
+        "This key has spaces or characters a provider key cannot contain. Copy it again from the provider and paste only the key.",
+      );
+      return;
+    }
+    const result = await session.storeKey(route.route, key);
     if (result.ok) setDraft("");
     setAlert(
       result.ok
@@ -117,9 +124,7 @@ export function Providers() {
     );
     if (result.ok) {
       setPresence(
-        key.trim()
-          ? "A key is stored in the OS credential store. LockIn cannot display it."
-          : "No key is stored.",
+        "A key is stored in the OS credential store. LockIn cannot display it.",
       );
     }
   }

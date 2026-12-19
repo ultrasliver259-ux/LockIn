@@ -1,6 +1,7 @@
 import { accents, classPalette } from "../model/theme.ts";
 import { navItems } from "../model/nav.ts";
 import { useSession } from "../session.tsx";
+import { NumberInput } from "../ui/number-input.tsx";
 import { Button, Kbd, PageTitle } from "../ui/primitives.tsx";
 
 export function Settings() {
@@ -119,16 +120,13 @@ export function Settings() {
           <h2>Academic target</h2>
           <label className="field">
             Target GPA
-            <input
+            <NumberInput
               aria-label="Target GPA"
-              type="number"
               min={0}
               max={4}
               step={0.1}
               value={prefs.targetGpa}
-              onChange={(event) =>
-                updatePrefs({ targetGpa: Number(event.target.value) })
-              }
+              onCommit={(targetGpa) => updatePrefs({ targetGpa })}
             />
           </label>
           <p className="muted">

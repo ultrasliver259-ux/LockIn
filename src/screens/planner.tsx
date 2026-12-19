@@ -1,5 +1,6 @@
 import { formatDuration, planBlocks } from "../model/academic.ts";
 import { useSession } from "../session.tsx";
+import { NumberInput } from "../ui/number-input.tsx";
 import { Button, EmptyState, PageTitle } from "../ui/primitives.tsx";
 
 export function Planner() {
@@ -44,15 +45,12 @@ export function Planner() {
             ))}
             <label className="field">
               Budget today, in minutes
-              <input
+              <NumberInput
                 aria-label="Budget today, in minutes"
-                type="number"
                 min={15}
                 max={720}
                 value={prefs.planBudget}
-                onChange={(event) =>
-                  updatePrefs({ planBudget: Number(event.target.value) })
-                }
+                onCommit={(planBudget) => updatePrefs({ planBudget })}
               />
             </label>
           </div>
