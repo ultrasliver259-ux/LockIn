@@ -39,6 +39,9 @@ const SCOPES: &str =
 const DYNAMIC: &str = "dynamic_agent_client";
 const AUTH: &str = "CHATGPT_AUTH_FAILED";
 const VAULT: &str = "CREDENTIAL_UNAVAILABLE";
+const CORRUPT: &str = "CHATGPT_REGISTRATION_CORRUPT";
+const RECOVERY_NOT_NEEDED: &str = "CHATGPT_RECOVERY_NOT_NEEDED";
+const REGISTRATION_ENTRY: &str = "chatgpt-registration-v1";
 const CALLBACK: &str = "/auth/callback";
 
 #[derive(Serialize, Deserialize)]
@@ -145,8 +148,12 @@ fn entry(name: &str) -> Result<keyring::Entry> {
 }
 
 fn load() -> Result<Option<Registration>> {
-    match entry("chatgpt-registration-v1")?.get_password() {
-        Ok(json) => serde_json::from_str(&json).map(Some).map_err(|_| VAULT),
+    decode_registration(entry(REGISTRATION_ENTRY)?.get_password())
+}
+
+fn decode_registration(value: keyring::Result<String>) -> Result<Option<Registration>> {
+    match value {
+        Ok(json) => serde_json::from_str(&json).map(Some).map_err(|_| CORRUPT),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(_) => Err(VAULT),
     }
@@ -154,7 +161,7 @@ fn load() -> Result<Option<Registration>> {
 
 fn save(registration: &Registration) -> Result<()> {
     let value = serde_json::to_string(registration).map_err(|_| VAULT)?;
-    entry("chatgpt-registration-v1")?
+    entry(REGISTRATION_ENTRY)?
         .set_password(&value)
         .map_err(|_| VAULT)
 }
@@ -611,21 +618,19 @@ impl ChatGpt {
         }
     }
 
-    pub async fn disconnect(&self) -> Result<bool> {
+    pub async fn disconnect(&self, clear_corrupt_registration: bool) -> Result<bool> {
         let mut session = self.locked().await?;
-        let Some(mut registration) = load()? else {
-            return Ok(true);
-        };
-        let refresh = registration.refresh.take();
-        session.access = None;
-        match entry("chatgpt-registration-v1")?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(_) => return Err(VAULT),
-        }
-        match refresh {
-            Some(refresh) => Ok(revoke(&registration.client_id, &refresh).await.is_ok()),
-            None => Ok(true),
-        }
+        disconnect_registration(
+            &mut session,
+            load(),
+            clear_corrupt_registration,
+            |name| match entry(name)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(_) => Err(VAULT),
+            },
+            |id, refresh| async move { revoke(&id, &refresh).await },
+        )
+        .await
     }
 
     pub async fn models(&self) -> Result<Vec<Model>> {
@@ -826,6 +831,34 @@ async fn check(response: Response) -> Result<Response> {
     Err(rejection(status, &body))
 }
 
+async fn disconnect_registration<F>(
+    session: &mut Session,
+    registration: Result<Option<Registration>>,
+    clear_corrupt: bool,
+    delete: impl FnOnce(&str) -> Result<()>,
+    revoke: impl FnOnce(String, String) -> F,
+) -> Result<bool>
+where
+    F: std::future::Future<Output = Result<()>>,
+{
+    let registration = match (clear_corrupt, registration) {
+        (true, Err(CORRUPT)) => None,
+        (true, Ok(_)) => return Err(RECOVERY_NOT_NEEDED),
+        (false, Ok(Some(registration))) => Some(registration),
+        (false, Ok(None)) => return Ok(true),
+        (_, Err(error)) => return Err(error),
+    };
+    session.access = None;
+    delete(REGISTRATION_ENTRY)?;
+    let Some(registration) = registration else {
+        return Ok(false);
+    };
+    match registration.refresh {
+        Some(refresh) => Ok(revoke(registration.client_id, refresh).await.is_ok()),
+        None => Ok(true),
+    }
+}
+
 async fn revoke(id: &str, refresh: &str) -> Result<()> {
     let client = client()?;
     let discovery = value(
@@ -866,6 +899,141 @@ async fn revoke(id: &str, refresh: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn corrupt_registration_requires_explicit_local_clear() {
+        let saved = std::cell::RefCell::new(Some(r#"{"client_id":"#.to_owned()));
+        let read = || decode_registration(saved.borrow().clone().ok_or(keyring::Error::NoEntry));
+        let mut session = Session {
+            access: Some(("synthetic-access".into(), Instant::now())),
+            ..Session::default()
+        };
+
+        assert_eq!(read().err(), Some(CORRUPT));
+        assert_eq!(
+            disconnect_registration(
+                &mut session,
+                read(),
+                false,
+                |_| panic!("ordinary disconnect must not delete a corrupt entry"),
+                |_, _| async { panic!("corrupt registration cannot be revoked") },
+            )
+            .await,
+            Err(CORRUPT)
+        );
+        assert!(saved.borrow().is_some());
+        assert!(session.access.is_some());
+
+        assert_eq!(
+            disconnect_registration(
+                &mut session,
+                read(),
+                true,
+                |name| {
+                    assert_eq!(name, REGISTRATION_ENTRY);
+                    saved.borrow_mut().take();
+                    Ok(())
+                },
+                |_, _| async { panic!("corrupt registration cannot be revoked") },
+            )
+            .await,
+            Ok(false)
+        );
+        assert!(session.access.is_none());
+        assert!(read().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn recovery_distinguishes_missing_changed_and_unavailable_entries() {
+        assert!(decode_registration(Err(keyring::Error::NoEntry))
+            .unwrap()
+            .is_none());
+        assert_eq!(decode_registration(Ok("{}".into())).err(), Some(CORRUPT));
+        assert_eq!(
+            decode_registration(Err(keyring::Error::NoStorageAccess(Box::new(
+                std::io::Error::other("synthetic vault read failure"),
+            ))))
+            .err(),
+            Some(VAULT)
+        );
+
+        let mut session = Session::default();
+        for (registration, expected) in [(Ok(None), RECOVERY_NOT_NEEDED), (Err(VAULT), VAULT)] {
+            assert_eq!(
+                disconnect_registration(
+                    &mut session,
+                    registration,
+                    true,
+                    |_| panic!("recovery cannot delete without a corrupt entry"),
+                    |_, _| async { panic!("recovery must not revoke") },
+                )
+                .await,
+                Err(expected)
+            );
+        }
+        assert_eq!(
+            disconnect_registration(
+                &mut session,
+                Err(CORRUPT),
+                true,
+                |_| Err(VAULT),
+                |_, _| async { panic!("recovery must not revoke") },
+            )
+            .await,
+            Err(VAULT)
+        );
+    }
+
+    #[tokio::test]
+    async fn valid_disconnect_still_deletes_then_attempts_revocation() {
+        let saved = || {
+            decode_registration(Ok(
+                r#"{"client_id":"fixture-client","subject":"fixture-subject","refresh":"fixture-refresh"}"#.into(),
+            ))
+        };
+        let mut session = Session::default();
+        assert_eq!(
+            disconnect_registration(
+                &mut session,
+                saved(),
+                true,
+                |_| panic!("a stale recovery confirmation must not delete a valid entry"),
+                |_, _| async { panic!("recovery must not revoke") },
+            )
+            .await,
+            Err(RECOVERY_NOT_NEEDED)
+        );
+        for revoked in [false, true] {
+            let deleted = std::cell::Cell::new(false);
+            assert_eq!(
+                disconnect_registration(
+                    &mut session,
+                    saved(),
+                    false,
+                    |name| {
+                        assert_eq!(name, REGISTRATION_ENTRY);
+                        deleted.set(true);
+                        Ok(())
+                    },
+                    |id, refresh| {
+                        assert!(deleted.get());
+                        assert_eq!(id, "fixture-client");
+                        assert_eq!(refresh, "fixture-refresh");
+                        async move {
+                            if revoked {
+                                Ok(())
+                            } else {
+                                Err(AUTH)
+                            }
+                        }
+                    },
+                )
+                .await,
+                Ok(revoked)
+            );
+        }
+    }
+
     #[tokio::test]
     async fn cancelling_a_pending_sign_in_closes_its_loopback_listener() {
         let chatgpt = ChatGpt::new(PathBuf::new());

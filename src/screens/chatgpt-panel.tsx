@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { gateway, shellKind } from "../data/gateway.ts";
 import type { ChatGptModel, ChatGptStatus } from "../ipc.ts";
+import { Dialog } from "../ui/dialog.tsx";
 import { Alert, Button, Pill } from "../ui/primitives.tsx";
 
 const disconnected: ChatGptStatus = {
@@ -8,7 +9,12 @@ const disconnected: ChatGptStatus = {
   planUsageGranted: false,
 };
 
+const corruptRegistration = "CHATGPT_REGISTRATION_CORRUPT";
+
 const messages: Partial<Record<string, string>> = {
+  [corruptRegistration]: "LockIn could not read the saved ChatGPT connection.",
+  CHATGPT_RECOVERY_NOT_NEEDED:
+    "The saved ChatGPT connection changed. Check its status before trying again.",
   CREDENTIAL_UNAVAILABLE:
     "LockIn could not access the operating system’s credential store.",
   CHATGPT_AUTH_FAILED:
@@ -47,6 +53,8 @@ export function ChatGptPanel() {
     "checking" | "connecting" | "models" | "disconnecting" | null
   >(desktop ? "checking" : null);
   const [error, setError] = useState<string | null>(null);
+  const [canRecover, setCanRecover] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,6 +62,7 @@ export function ChatGptPanel() {
     let current = true;
     void gateway.chatGptStatus().then((result) => {
       if (!current) return;
+      setCanRecover(!result.ok && result.code === corruptRegistration);
       if (result.ok) setStatus(result.value);
       else setError(describe(result.code));
       setAction(null);
@@ -68,8 +77,12 @@ export function ChatGptPanel() {
     setError(null);
     setNotice(null);
     const result = await gateway.chatGptStatus();
+    setCanRecover(!result.ok && result.code === corruptRegistration);
     if (result.ok) setStatus(result.value);
-    else setError(describe(result.code));
+    else {
+      setStatus(null);
+      setError(describe(result.code));
+    }
     setAction(null);
   }
 
@@ -85,7 +98,13 @@ export function ChatGptPanel() {
     if (result.ok) setStatus(result.value);
     else if (result.code === "CHATGPT_AUTH_CANCELLED")
       setNotice("Sign-in canceled. You can close the browser tab.");
-    else setError(describe(result.code));
+    else {
+      if (result.code === corruptRegistration) {
+        setCanRecover(true);
+        setStatus(null);
+      }
+      setError(describe(result.code));
+    }
     setAction(null);
   }
 
@@ -98,12 +117,14 @@ export function ChatGptPanel() {
       );
   }
 
-  async function disconnect() {
+  async function disconnect(clearCorrupt = false) {
+    setConfirmClear(false);
     setAction("disconnecting");
     setError(null);
     setNotice(null);
-    const result = await gateway.disconnectChatGpt();
+    const result = await gateway.disconnectChatGpt(clearCorrupt);
     if (result.ok) {
+      setCanRecover(false);
       setStatus(disconnected);
       setModels(null);
       setNotice(
@@ -111,7 +132,15 @@ export function ChatGptPanel() {
           ? "Disconnected from ChatGPT."
           : "Local access was cleared. Check Settings → Security in ChatGPT to confirm remote disconnection.",
       );
-    } else setError(describe(result.code));
+    } else {
+      if (result.code === corruptRegistration) {
+        setCanRecover(true);
+        setStatus(null);
+      } else if (result.code === "CHATGPT_RECOVERY_NOT_NEEDED") {
+        setCanRecover(false);
+      }
+      setError(describe(result.code));
+    }
     setAction(null);
   }
 
@@ -217,6 +246,11 @@ export function ChatGptPanel() {
               </Button>
             </div>
           ) : null}
+          {canRecover && action === null ? (
+            <Button variant="danger" onClick={() => setConfirmClear(true)}>
+              Clear saved ChatGPT connection
+            </Button>
+          ) : null}
           {status === null && action === null ? (
             <Button onClick={() => void refreshStatus()}>
               Check connection status
@@ -253,6 +287,23 @@ export function ChatGptPanel() {
                 : notice}
       </p>
       {error ? <Alert>{error}</Alert> : null}
+      {confirmClear ? (
+        <Dialog
+          title="Clear saved ChatGPT connection?"
+          onClose={() => setConfirmClear(false)}
+        >
+          <p>
+            This removes the unreadable connection from this device. Check
+            Settings → Security in ChatGPT to remove access there.
+          </p>
+          <div className="cluster">
+            <Button onClick={() => setConfirmClear(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => void disconnect(true)}>
+              Clear connection
+            </Button>
+          </div>
+        </Dialog>
+      ) : null}
     </section>
   );
 }

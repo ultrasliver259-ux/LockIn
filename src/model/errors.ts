@@ -84,6 +84,15 @@ export function explain(code: string, provider?: ProviderId) {
         specific ??
         "Choose one of the seven routes. Only a custom route accepts an endpoint.",
     },
+    CHATGPT_REGISTRATION_CORRUPT: {
+      title: "The saved ChatGPT connection is unreadable",
+      detail:
+        "Open Providers to clear the saved connection before reconnecting.",
+    },
+    CHATGPT_RECOVERY_NOT_NEEDED: {
+      title: "The saved ChatGPT connection changed",
+      detail: "Check its status on the Providers screen before trying again.",
+    },
     CREDENTIAL_UNAVAILABLE: {
       title: "No usable credential is stored",
       detail:

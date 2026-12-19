@@ -96,8 +96,13 @@ async fn chatgpt_status(chatgpt: State<'_, ChatGpt>) -> Result<ChatGptStatus> {
     chatgpt.status().await
 }
 #[tauri::command]
-async fn chatgpt_disconnect(chatgpt: State<'_, ChatGpt>) -> Result<bool> {
-    chatgpt.disconnect().await
+async fn chatgpt_disconnect(
+    chatgpt: State<'_, ChatGpt>,
+    clear_corrupt_registration: Option<bool>,
+) -> Result<bool> {
+    chatgpt
+        .disconnect(clear_corrupt_registration.unwrap_or(false))
+        .await
 }
 #[tauri::command]
 async fn chatgpt_models(chatgpt: State<'_, ChatGpt>) -> Result<Vec<ChatGptModel>> {
