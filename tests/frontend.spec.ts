@@ -885,6 +885,31 @@ test("a paid tutor route does not read the ChatGPT diagnostic", async ({
   expect(calls.map((call) => call.command)).not.toContain("chatgpt_ask");
 });
 
+test("a pasted API key is stored without surrounding whitespace", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "api");
+  await page.goto("/#/providers");
+  const key = page.getByLabel("API key");
+  await key.fill("sk test");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "spaces or characters a provider key cannot contain",
+  );
+  let calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).not.toContain("set_key");
+  await key.fill("  sk-test_123\n");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Credential store updated",
+  );
+  await expect(key).toHaveValue("");
+  calls = await recordedCalls(page);
+  const stored = calls.filter((call) => call.command === "set_key");
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.args.key).toBe("sk-test_123");
+});
+
 test("empty desk and reduced motion are explicit", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

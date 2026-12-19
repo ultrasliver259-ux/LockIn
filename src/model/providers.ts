@@ -157,3 +157,13 @@ export function validateSettings(input: {
   }
   return null;
 }
+
+/**
+ * The key as LockIn stores it: pasted surrounding whitespace removed. Returns null
+ * for a key that still holds spaces, control or non-ASCII characters, which no
+ * provider key contains and which cannot be sent in a request header.
+ */
+export function cleanKey(key: string): string | null {
+  const trimmed = key.trim();
+  return /^[\x21-\x7e]+$/.test(trimmed) ? trimmed : null;
+}
