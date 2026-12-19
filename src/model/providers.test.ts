@@ -63,6 +63,8 @@ test("provider errors stay generic and do not echo keys", () => {
   assert.match(uncertain.detail, /reservation/i);
   assert.match(explain("PROVIDER_REJECTED", "anthropic").detail, /x-api-key/);
   assert.match(explain("DESKTOP_ONLY").detail, /desktop/i);
+  assert.match(explain("PROVIDER_UNREACHABLE").detail, /released/);
+  assert.match(explain("PROVIDER_UNREACHABLE", "ollama").detail, /11434/);
   assert.equal(JSON.stringify(explain("IPC_FAILURE")).includes("sk-"), false);
   assert.match(
     explainExport("INVALID_EXPORT", "MULTIPLE_STUDENTS").detail,
