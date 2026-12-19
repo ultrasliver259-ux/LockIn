@@ -383,7 +383,7 @@ test("an unreadable ChatGPT connection requires confirmation before local recove
   await recover.click();
   await dialog.getByRole("button", { name: "Clear connection" }).click();
   await expect(panel.getByRole("status")).toContainText(
-    "Local access was cleared. Check Settings → Security in ChatGPT",
+    "Local access was cleared. To remove access in ChatGPT, go to Settings → Security.",
   );
   await expect(panel.getByText("Disconnected", { exact: true })).toBeVisible();
   await expect(
@@ -403,6 +403,74 @@ test("an unreadable ChatGPT connection requires confirmation before local recove
     { command: "chatgpt_disconnect", args: { clearCorruptRegistration: true } },
     { command: "chatgpt_disconnect", args: { clearCorruptRegistration: true } },
   ]);
+});
+
+test("corruption found during sign-in can be recovered only while it remains corrupt", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let repaired = false;
+    const app = window as unknown as {
+      isTauri: boolean;
+      __TAURI_INTERNALS__: {
+        invoke: (
+          command: string,
+          args: Record<string, unknown>,
+        ) => Promise<unknown>;
+      };
+    };
+    app.isTauri = true;
+    localStorage.setItem(
+      "lockin.preferences.v1",
+      JSON.stringify({ onboarded: true, desk: "saved" }),
+    );
+    app.__TAURI_INTERNALS__ = {
+      invoke: async (command, args) => {
+        switch (command) {
+          case "chatgpt_status":
+            return { connected: repaired, planUsageGranted: repaired };
+          case "chatgpt_connect":
+            throw "CHATGPT_REGISTRATION_CORRUPT";
+          case "chatgpt_disconnect":
+            if (args.clearCorruptRegistration !== true)
+              throw "UNEXPECTED_DISCONNECT";
+            repaired = true;
+            throw "CHATGPT_RECOVERY_NOT_NEEDED";
+          case "has_key":
+            return false;
+          case "usage":
+            return { tokens: 0, micros: 0, unconfirmed: 0 };
+          default:
+            return [];
+        }
+      },
+    };
+  });
+  await page.goto("/#/providers");
+  const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
+  await panel.getByRole("checkbox", { name: /at least 13/ }).check();
+  await panel
+    .getByRole("checkbox", { name: /authorize eligible plan usage/ })
+    .check();
+  await panel.getByRole("button", { name: "Continue with ChatGPT" }).click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "could not read the saved",
+  );
+  const recover = panel.getByRole("button", {
+    name: "Clear saved ChatGPT connection",
+  });
+  await recover.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Clear connection" })
+    .click();
+  await expect(panel.getByRole("alert")).toContainText("connection changed");
+  await expect(panel.getByRole("status")).not.toContainText(
+    "Local access was cleared",
+  );
+  await expect(recover).toHaveCount(0);
+  await panel.getByRole("button", { name: "Check connection status" }).click();
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
 });
 
 test("tutor blocks uncertain requests and keeps flashcards local", async ({

@@ -127,11 +127,17 @@ export function ChatGptPanel() {
       setCanRecover(false);
       setStatus(disconnected);
       setModels(null);
-      setNotice(
-        result.value
-          ? "Disconnected from ChatGPT."
-          : "Local access was cleared. Check Settings → Security in ChatGPT to confirm remote disconnection.",
-      );
+      if (clearCorrupt) {
+        setNotice(
+          "Local access was cleared. To remove access in ChatGPT, go to Settings → Security.",
+        );
+      } else {
+        setNotice(
+          result.value
+            ? "Disconnected from ChatGPT."
+            : "Local access was cleared. Check Settings → Security in ChatGPT to confirm remote disconnection.",
+        );
+      }
     } else {
       if (result.code === corruptRegistration) {
         setCanRecover(true);
