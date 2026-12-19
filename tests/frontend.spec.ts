@@ -185,6 +185,14 @@ test("browser preview cannot connect ChatGPT or collect a password", async ({
   page,
 }) => {
   await useSample(page);
+  await page.goto("/#/privacy");
+  const privacy = page.getByRole("region", { name: "ChatGPT account" });
+  await expect(privacy).toContainText("Connecting sends no coursework");
+  await expect(privacy).toContainText(
+    "After you confirm, Tutor sends the previewed text along with LockIn’s standard tutoring instructions and the mode you selected.",
+  );
+  await expect(privacy).toContainText("check Settings → Security in ChatGPT");
+  await expect(privacy).toContainText("leaves the connection in place");
   await page.goto("/#/providers");
   const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
   await expect(panel).toContainText("Desktop only");
@@ -206,6 +214,8 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
   await page.addInitScript(() => {
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     let cancelSignIn: (() => void) | undefined;
+    let connected = false;
+    let disconnectAttempts = 0;
     const app = window as unknown as {
       isTauri: boolean;
       chatGptCalls: typeof calls;
@@ -228,12 +238,14 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
         calls.push({ command, args });
         switch (command) {
           case "chatgpt_status":
-            return { connected: false, planUsageGranted: false };
+            return { connected, planUsageGranted: connected };
           case "chatgpt_connect":
             return new Promise((resolve, reject) => {
               cancelSignIn = () => reject("CHATGPT_AUTH_CANCELLED");
-              app.finishChatGptSignIn = () =>
+              app.finishChatGptSignIn = () => {
+                connected = true;
                 resolve({ connected: true, planUsageGranted: true });
+              };
             });
           case "chatgpt_cancel_connect":
             cancelSignIn?.();
@@ -241,7 +253,10 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
           case "chatgpt_models":
             return [{ slug: "mock-model", display_name: "Fixture model" }];
           case "chatgpt_disconnect":
-            return false;
+            disconnectAttempts += 1;
+            if (disconnectAttempts === 1) throw "CREDENTIAL_UNAVAILABLE";
+            connected = false;
+            return disconnectAttempts > 2;
           case "has_key":
             return false;
           case "usage":
@@ -284,12 +299,55 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
   await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Check available models" }).click();
   await expect(panel.getByText("Fixture model")).toBeVisible();
-  await panel.getByRole("button", { name: "Disconnect", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText(
+  await page.getByRole("link", { name: "Privacy", exact: true }).click();
+  await page.getByRole("button", { name: "Reset preferences" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Reset preferences" })
+    .click();
+  await page.getByRole("link", { name: "Providers", exact: true }).click();
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Check available models" }).click();
+  await expect(panel.getByText("Fixture model")).toBeVisible();
+
+  const disconnect = panel.getByRole("button", {
+    name: "Disconnect",
+    exact: true,
+  });
+  await disconnect.click();
+  await expect(panel.getByRole("alert")).toContainText("credential store");
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("status")).not.toContainText(
     "Local access was cleared",
   );
+  await disconnect.click();
+  await expect(panel.getByRole("status")).toContainText(
+    "Local access was cleared. Check Settings → Security in ChatGPT",
+  );
+  await expect(panel.getByText("Disconnected", { exact: true })).toBeVisible();
   await expect(panel.getByText("Fixture model")).toHaveCount(0);
   await expect(connect).toBeDisabled();
+
+  await panel.getByRole("checkbox", { name: /at least 13/ }).check();
+  await panel
+    .getByRole("checkbox", { name: /authorize eligible plan usage/ })
+    .check();
+  await connect.click();
+  await expect(panel.getByRole("status")).toContainText("system browser");
+  await page.evaluate(() =>
+    (
+      window as unknown as { finishChatGptSignIn: () => void }
+    ).finishChatGptSignIn(),
+  );
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Check available models" }).click();
+  await expect(panel.getByText("Fixture model")).toBeVisible();
+  await disconnect.click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Disconnected from ChatGPT.",
+  );
+  await expect(panel.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Fixture model")).toHaveCount(0);
   const calls = await page.evaluate(
     () =>
       (
@@ -302,6 +360,12 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
     { command: "chatgpt_status", args: {} },
     { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
     { command: "chatgpt_cancel_connect", args: {} },
+    { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
+    { command: "chatgpt_models", args: {} },
+    { command: "chatgpt_status", args: {} },
+    { command: "chatgpt_models", args: {} },
+    { command: "chatgpt_disconnect", args: {} },
+    { command: "chatgpt_disconnect", args: {} },
     { command: "chatgpt_connect", args: { eligibleAndConsented: true } },
     { command: "chatgpt_models", args: {} },
     { command: "chatgpt_disconnect", args: {} },

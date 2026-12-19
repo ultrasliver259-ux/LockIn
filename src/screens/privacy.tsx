@@ -69,13 +69,29 @@ export function Privacy() {
             Forget conversations and flashcards
           </Button>
         </section>
+        <section className="panel stack" aria-labelledby="privacy-chatgpt">
+          <h2 id="privacy-chatgpt">ChatGPT account</h2>
+          <p>
+            In the desktop app, you can link an eligible ChatGPT account under
+            Providers → Sign in with ChatGPT. You sign in with OpenAI in your
+            browser. LockIn never asks for your ChatGPT password. Connecting
+            sends no coursework. After you confirm, Tutor sends the previewed
+            text along with LockIn’s standard tutoring instructions and the mode
+            you selected.
+          </p>
+          <p>
+            LockIn saves the connection in your device’s credential store. To
+            remove it, go to Providers → Sign in with ChatGPT → Disconnect.
+            LockIn clears the saved connection from this device and asks OpenAI
+            to revoke access. If LockIn can’t access the credential store, it
+            reports an error. If local removal succeeds but LockIn can’t confirm
+            revocation, check Settings → Security in ChatGPT. Resetting LockIn
+            preferences leaves the connection in place.
+          </p>
+        </section>
         <section className="panel stack">
           <h2>What is not collected</h2>
           <ul>
-            <li>
-              No ChatGPT password, and no official account login until that
-              option is actually available.
-            </li>
             <li>No school password. Imports are files you choose.</li>
             <li>No automatic copy of a course is added to a tutor prompt.</li>
           </ul>
