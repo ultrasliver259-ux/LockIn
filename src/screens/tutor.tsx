@@ -4,8 +4,9 @@ import { gateway } from "../data/gateway.ts";
 import type { ChatGptModel, ChatGptStatus } from "../ipc.ts";
 import {
   diagnosticText,
-  sanitizeDiagnostic,
   diagnosticValue,
+  planUseUnavailable,
+  sanitizeDiagnostic,
   type SafeDiagnostic,
 } from "../model/diagnostic.ts";
 import { explain, type ProviderId } from "../model/errors.ts";
@@ -305,8 +306,8 @@ export function Tutor() {
       );
       setSending(false);
       await session.refreshUsage();
-      await loadDiagnostic();
       if (!result.ok) {
+        await loadDiagnostic();
         session.setThreads((current) =>
           current.map((item) => {
             if (item.id !== id) return item;
@@ -564,21 +565,24 @@ export function Tutor() {
           </section>
           <section className="panel">
             {alert ? <Alert>{alert}</Alert> : null}
+            {provider === "chatgpt-account" &&
+            planUseUnavailable(diagnostic) ? (
+              <p>
+                ChatGPT plan use isn’t available for this app or account. LockIn
+                will not send this request through a paid API.
+              </p>
+            ) : null}
             {provider === "chatgpt-account" && diagnosticState !== "idle" ? (
               <section className="diagnostic" aria-label="Reply diagnostics">
                 <details>
                   <summary>Reply diagnostics</summary>
                   <p className="muted">
-                    Identifiers and counts from the last ChatGPT reply. The
-                    question, the reply, and account credentials are not
-                    included.
+                    Known labels and counts from the last ChatGPT reply. The
+                    question, the reply, the model, the request id, and account
+                    credentials are not included.
                   </p>
                   {diagnosticState === "ready" && diagnostic ? (
                     <dl>
-                      <div>
-                        <dt>Model</dt>
-                        <dd>{diagnosticValue(diagnostic.model)}</dd>
-                      </div>
                       <div>
                         <dt>HTTP status</dt>
                         <dd>{diagnosticValue(diagnostic.http_status)}</dd>
@@ -586,10 +590,6 @@ export function Tutor() {
                       <div>
                         <dt>Content type</dt>
                         <dd>{diagnosticValue(diagnostic.content_type)}</dd>
-                      </div>
-                      <div>
-                        <dt>Request id</dt>
-                        <dd>{diagnosticValue(diagnostic.request_id)}</dd>
                       </div>
                       <div>
                         <dt>Bytes</dt>

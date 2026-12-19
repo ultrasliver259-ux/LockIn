@@ -335,6 +335,7 @@ type DesktopMode =
   | "account-incomplete"
   | "account-invalid"
   | "account-invalid-partial"
+  | "account-unsupported"
   | "api";
 
 async function bootDesktopTutor(page: Page, mode: DesktopMode) {
@@ -403,35 +404,34 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
             ];
           case "chatgpt_diagnostic":
             return {
-              model: "plan-a",
-              http_status: 200,
+              http_status: mode === "account-unsupported" ? 403 : 200,
               content_type:
-                mode === "account-invalid" || mode === "account-invalid-partial"
+                mode === "account-invalid" ||
+                mode === "account-invalid-partial" ||
+                mode === "account-unsupported"
                   ? "application/json"
                   : "text/event-stream",
-              request_id: "req_abc123",
-              events:
-                mode === "account-stream"
-                  ? {
-                      "response.created": 1,
-                      "response.output_text.delta": 2,
-                      "response.completed": 1,
-                    }
-                  : { "secret reply text": 1 },
+              events: { "secret reply text": 1, other: 0 },
               bytes: 128,
-              completed: mode === "account-stream",
+              completed: false,
               provider_code:
                 mode === "account-limit"
                   ? "subscription_sharing_usage_limit_exceeded"
-                  : null,
+                  : mode === "account-unsupported"
+                    ? "subscription_sharing_v2_client_not_enabled"
+                    : mode === "account-invalid"
+                      ? "sk-proj-abc123"
+                      : null,
               code:
-                mode === "account-stream"
-                  ? null
-                  : mode === "account-limit"
-                    ? "PLAN_LIMIT"
-                    : mode === "account-incomplete"
-                      ? "PROVIDER_STREAM_INCOMPLETE"
+                mode === "account-limit"
+                  ? "PLAN_LIMIT"
+                  : mode === "account-incomplete"
+                    ? "PROVIDER_STREAM_INCOMPLETE"
+                    : mode === "account-unsupported"
+                      ? "PROVIDER_REJECTED"
                       : "INVALID_PROVIDER_STREAM",
+              model: "plan-a",
+              request_id: "req_abc123",
               prompt: "Explain slope with a hint.",
               reply: "private answer",
               token: "secret-token",
@@ -444,6 +444,7 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
             if (typeof deliver !== "function")
               throw new Error("missing text channel");
             if (mode === "account-limit") throw "PLAN_LIMIT";
+            if (mode === "account-unsupported") throw "PROVIDER_REJECTED";
             if (mode === "account-incomplete") {
               deliver("Partial reply");
               throw "PROVIDER_STREAM_INCOMPLETE";
@@ -583,6 +584,10 @@ test("ChatGPT account streams discovered models without an API key", async ({
     expect(calls.map((call) => call.command)).not.toContain(command);
   }
   expect(JSON.stringify(calls)).not.toMatch(/sk-|api[_-]?key|bearer|refresh/i);
+  expect(calls.map((call) => call.command)).not.toContain("chatgpt_diagnostic");
+  await expect(
+    page.getByRole("region", { name: "Reply diagnostics" }),
+  ).toHaveCount(0);
 });
 
 test("an exhausted ChatGPT allowance does not call the paid API", async ({
@@ -754,9 +759,11 @@ test("Tutor diagnostics stay collapsed and copy only sanitized metadata", async 
   await expect(panel.getByText("HTTP status")).toBeVisible();
   await expect(panel).toContainText("200");
   await expect(panel).toContainText("application/json");
-  await expect(panel).toContainText("req_abc123");
   await expect(panel).toContainText("INVALID_PROVIDER_STREAM");
-  await expect(panel).toContainText("plan-a");
+  await expect(panel).toContainText("other");
+  await expect(panel).not.toContainText("req_abc123");
+  await expect(panel).not.toContainText("plan-a");
+  await expect(panel).not.toContainText("sk-proj-abc123");
   await expect(panel).not.toContainText("Explain slope");
   await expect(panel).not.toContainText("private answer");
   await expect(panel).not.toContainText("secret-token");
@@ -775,18 +782,48 @@ test("Tutor diagnostics stay collapsed and copy only sanitized metadata", async 
     "content_type",
     "events",
     "http_status",
-    "model",
     "provider_code",
-    "request_id",
   ]);
+  expect(parsed.provider_code).toBe("other");
   expect(copied).toContain("INVALID_PROVIDER_STREAM");
   expect(copied).not.toMatch(
-    /Explain slope|private answer|secret-token|Real Student|secret reply/,
+    /Explain slope|private answer|secret-token|Real Student|secret reply|req_abc123|plan-a|sk-proj/,
   );
   const calls = await recordedCalls(page);
   expect(calls.map((call) => call.command)).toContain("chatgpt_diagnostic");
   expect(calls.map((call) => call.command)).not.toContain("ask");
   expect(JSON.stringify(calls)).not.toMatch(/sk-|api[_-]?key|bearer|refresh/i);
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...localStorage })),
+  ).not.toMatch(/INVALID_PROVIDER_STREAM|chatgpt_diagnostic/);
+});
+
+test("an unsupported ChatGPT client says plan use is unavailable", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-unsupported");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "provider returned a refusal",
+  );
+  await expect(
+    page.getByText(
+      "ChatGPT plan use isn’t available for this app or account. LockIn will not send this request through a paid API.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel("Provider", { exact: true })).toHaveValue(
+    "chatgpt-account",
+  );
+  await expect(page.getByLabel("API key")).toHaveCount(0);
+  const calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).toContain("chatgpt_diagnostic");
+  for (const command of ["ask", "has_key", "set_key", "settings"]) {
+    expect(calls.map((call) => call.command)).not.toContain(command);
+  }
 });
 
 test("a paid tutor route does not read the ChatGPT diagnostic", async ({
