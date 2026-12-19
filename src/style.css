@@ -713,6 +713,30 @@ th {
 .message-context summary {
   cursor: pointer;
 }
+.diagnostic {
+  margin-bottom: 14px;
+}
+.diagnostic summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.diagnostic dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.diagnostic dl div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 8px;
+}
+.diagnostic dt {
+  color: var(--muted);
+}
+.diagnostic dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .flashcard {
   min-height: 140px;
   display: grid;

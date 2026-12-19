@@ -45,6 +45,7 @@ export const gateway = {
   chatGptModels: () => call(desktop.chatgptModels),
   chatGptAsk: (request: ChatGptRequest, receiveText: (delta: string) => void) =>
     call(() => desktop.chatgptAsk(request, receiveText)),
+  chatGptDiagnostic: () => call(desktop.chatgptDiagnostic),
   loadCourses: () => call(() => desktop.list()),
   saveCourses: (courses: readonly Course[]) =>
     call(() => desktop.save(courses)),

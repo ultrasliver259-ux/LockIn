@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { tutorMessage, TUTOR_MAX_BYTES } from "@lockin/integrations";
 import { gateway } from "../data/gateway.ts";
 import type { ChatGptModel, ChatGptStatus } from "../ipc.ts";
+import {
+  diagnosticText,
+  diagnosticValue,
+  planUseUnavailable,
+  sanitizeDiagnostic,
+  type SafeDiagnostic,
+} from "../model/diagnostic.ts";
 import { explain, type ProviderId } from "../model/errors.ts";
 import {
   buildRoute,
@@ -53,6 +60,11 @@ export function Tutor() {
   const [account, setAccount] = useState<ChatGptStatus | null>(null);
   const [accountModels, setAccountModels] = useState<ChatGptModel[]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] = useState<SafeDiagnostic | null>(null);
+  const [diagnosticState, setDiagnosticState] = useState<
+    "idle" | "ready" | "missing" | "unavailable"
+  >("idle");
+  const [copied, setCopied] = useState(false);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
   const [shown, setShown] = useState<string | null>(null);
@@ -132,6 +144,29 @@ export function Tutor() {
     session.clearTutorSeed();
   }, [session.tutorSeed, session]);
 
+  async function loadDiagnostic() {
+    const result = await gateway.chatGptDiagnostic();
+    setCopied(false);
+    if (!result.ok) {
+      setDiagnostic(null);
+      setDiagnosticState("unavailable");
+      return;
+    }
+    const clean = sanitizeDiagnostic(result.value);
+    setDiagnostic(clean);
+    setDiagnosticState(clean ? "ready" : "missing");
+  }
+
+  async function copyDiagnostic() {
+    if (!diagnostic) return;
+    try {
+      await navigator.clipboard.writeText(diagnosticText(diagnostic));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   function chooseProvider(next: TutorProvider) {
     if (next === provider) return;
     if (provider !== "chatgpt-account") apiModel.current = model;
@@ -141,6 +176,9 @@ export function Tutor() {
       setModel(accountModels[0]?.slug ?? "");
       return;
     }
+    setDiagnostic(null);
+    setDiagnosticState("idle");
+    setCopied(false);
     if (provider === "chatgpt-account") {
       setModel(apiModel.current || "gpt-4.1-mini");
     }
@@ -236,6 +274,9 @@ export function Tutor() {
       });
       setThreadId(id);
       setSending(true);
+      setDiagnostic(null);
+      setDiagnosticState("idle");
+      setCopied(false);
       let received = "";
       const result = await gateway.chatGptAsk(
         {
@@ -266,6 +307,7 @@ export function Tutor() {
       setSending(false);
       await session.refreshUsage();
       if (!result.ok) {
+        await loadDiagnostic();
         session.setThreads((current) =>
           current.map((item) => {
             if (item.id !== id) return item;
@@ -523,6 +565,77 @@ export function Tutor() {
           </section>
           <section className="panel">
             {alert ? <Alert>{alert}</Alert> : null}
+            {provider === "chatgpt-account" &&
+            planUseUnavailable(diagnostic) ? (
+              <p>
+                ChatGPT plan use isn’t available for this app or account. LockIn
+                will not send this request through a paid API.
+              </p>
+            ) : null}
+            {provider === "chatgpt-account" && diagnosticState !== "idle" ? (
+              <section className="diagnostic" aria-label="Reply diagnostics">
+                <details>
+                  <summary>Reply diagnostics</summary>
+                  <p className="muted">
+                    Known labels and counts from the last ChatGPT reply. The
+                    question, the reply, the model, the request id, and account
+                    credentials are not included.
+                  </p>
+                  {diagnosticState === "ready" && diagnostic ? (
+                    <dl>
+                      <div>
+                        <dt>HTTP status</dt>
+                        <dd>{diagnosticValue(diagnostic.http_status)}</dd>
+                      </div>
+                      <div>
+                        <dt>Content type</dt>
+                        <dd>{diagnosticValue(diagnostic.content_type)}</dd>
+                      </div>
+                      <div>
+                        <dt>Bytes</dt>
+                        <dd>{diagnostic.bytes}</dd>
+                      </div>
+                      <div>
+                        <dt>Completed</dt>
+                        <dd>{diagnostic.completed ? "Yes" : "No"}</dd>
+                      </div>
+                      <div>
+                        <dt>Provider code</dt>
+                        <dd>{diagnosticValue(diagnostic.provider_code)}</dd>
+                      </div>
+                      <div>
+                        <dt>LockIn code</dt>
+                        <dd>{diagnosticValue(diagnostic.code)}</dd>
+                      </div>
+                      <div>
+                        <dt>Events</dt>
+                        <dd>
+                          {Object.keys(diagnostic.events).length
+                            ? Object.entries(diagnostic.events)
+                                .map(([name, count]) => `${name}: ${count}`)
+                                .join(", ")
+                            : "None recorded"}
+                        </dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p>
+                      {diagnosticState === "unavailable"
+                        ? "The diagnostic could not be read."
+                        : "No diagnostic is available for this reply."}
+                    </p>
+                  )}
+                </details>
+                {diagnostic ? (
+                  <Button onClick={() => void copyDiagnostic()}>
+                    Copy Diagnostics
+                  </Button>
+                ) : null}
+                {copied ? (
+                  <p role="status">Copied sanitized diagnostics.</p>
+                ) : null}
+              </section>
+            ) : null}
             <div className="cluster">
               <label className="field">
                 Provider
