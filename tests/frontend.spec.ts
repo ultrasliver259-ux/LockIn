@@ -885,6 +885,31 @@ test("a paid tutor route does not read the ChatGPT diagnostic", async ({
   expect(calls.map((call) => call.command)).not.toContain("chatgpt_ask");
 });
 
+test("a pasted API key is stored without surrounding whitespace", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "api");
+  await page.goto("/#/providers");
+  const key = page.getByLabel("API key");
+  await key.fill("sk test");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "spaces or characters a provider key cannot contain",
+  );
+  let calls = await recordedCalls(page);
+  expect(calls.map((call) => call.command)).not.toContain("set_key");
+  await key.fill("  sk-test_123\n");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Credential store updated",
+  );
+  await expect(key).toHaveValue("");
+  calls = await recordedCalls(page);
+  const stored = calls.filter((call) => call.command === "set_key");
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.args.key).toBe("sk-test_123");
+});
+
 test("empty desk and reduced motion are explicit", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -978,4 +1003,30 @@ test("ChatGPT replies render sanitized Markdown and math while streaming", async
   ).toBeUndefined();
   await expect(log.getByText("Explain slope with a hint.")).toBeVisible();
   await expect(log.locator(".message.user .markdown")).toHaveCount(0);
+});
+
+test("number fields keep typed values until they are in range", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/planner");
+  const budget = page.getByLabel("Budget today, in minutes");
+  await budget.click();
+  await budget.press("Control+A");
+  await budget.pressSequentially("300");
+  await expect(budget).toHaveValue("300");
+  await expect(page.getByRole("heading", { name: /planned$/ })).toBeVisible();
+  await budget.press("Control+A");
+  await budget.press("Backspace");
+  await expect(budget).toHaveValue("");
+  await budget.blur();
+  await expect(budget).toHaveValue("300");
+  await page.goto("/#/settings");
+  const target = page.getByLabel("Target GPA");
+  await target.click();
+  await target.press("Control+A");
+  await target.pressSequentially("3.5");
+  await expect(target).toHaveValue("3.5");
+  await page.reload();
+  await expect(page.getByLabel("Target GPA")).toHaveValue("3.5");
 });

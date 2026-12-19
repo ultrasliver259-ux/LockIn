@@ -23,6 +23,12 @@ const providerNotes: Record<string, Partial<Record<ProviderId, string>>> = {
     custom:
       "The custom endpoint refused the request. Confirm the HTTPS URL and key. The reservation was released.",
   },
+  PROVIDER_UNREACHABLE: {
+    ollama:
+      "Ollama is not answering on 127.0.0.1 port 11434. Start Ollama and try again. The reservation was released.",
+    custom:
+      "The custom endpoint could not be reached. Check the HTTPS URL and your connection. The reservation was released.",
+  },
   CREDENTIAL_UNAVAILABLE: {
     ollama:
       "Ollama does not use an API key. hasKey stays false for this route.",
@@ -105,6 +111,12 @@ export function explain(code: string, provider?: ProviderId) {
       title: "The provider outcome is uncertain",
       detail:
         "LockIn kept the reservation. Do not retry automatically. Compare the charge with the provider before releasing it.",
+    },
+    PROVIDER_UNREACHABLE: {
+      title: "The provider could not be reached",
+      detail:
+        specific ??
+        "LockIn could not connect, so the request was not sent and the reservation was released. Check your connection and try again.",
     },
     EMPTY_RESPONSE: {
       title: "The provider returned no text",

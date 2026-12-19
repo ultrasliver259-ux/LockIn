@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { explain, explainExport } from "./errors.ts";
 import {
   buildRoute,
+  cleanKey,
   dollarsToMicros,
   endpointProblem,
   microsToDollarInput,
@@ -62,6 +63,8 @@ test("provider errors stay generic and do not echo keys", () => {
   assert.match(uncertain.detail, /reservation/i);
   assert.match(explain("PROVIDER_REJECTED", "anthropic").detail, /x-api-key/);
   assert.match(explain("DESKTOP_ONLY").detail, /desktop/i);
+  assert.match(explain("PROVIDER_UNREACHABLE").detail, /released/);
+  assert.match(explain("PROVIDER_UNREACHABLE", "ollama").detail, /11434/);
   assert.equal(JSON.stringify(explain("IPC_FAILURE")).includes("sk-"), false);
   assert.match(
     explainExport("INVALID_EXPORT", "MULTIPLE_STUDENTS").detail,
@@ -79,5 +82,20 @@ test("every desktop error code has its own explanation", async () => {
   const generic = explain("IPC_FAILURE");
   for (const code of desktopErrors) {
     assert.notDeepEqual(explain(code), generic, code);
+  }
+});
+
+test("pasted API keys are trimmed and unsendable keys are refused", () => {
+  assert.equal(cleanKey("  sk-test_123\r\n"), "sk-test_123");
+  assert.equal(cleanKey("sk-ant-api03-AbC"), "sk-ant-api03-AbC");
+  for (const bad of [
+    "",
+    " \n",
+    "sk test",
+    "sk-\ntest",
+    "sk-tést",
+    "sk-\u007f",
+  ]) {
+    assert.equal(cleanKey(bad), null, JSON.stringify(bad));
   }
 });
