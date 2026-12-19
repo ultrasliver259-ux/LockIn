@@ -337,6 +337,7 @@ type DesktopMode =
   | "account-invalid-partial"
   | "account-unsupported"
   | "account-markdown"
+  | "account-practice"
   | "api";
 
 async function bootDesktopTutor(page: Page, mode: DesktopMode) {
@@ -487,6 +488,31 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
                   "[click me](javascript:window.pwned=3) ![tracker](https://example.com/t.png)",
                   "",
                   "$\\href{javascript:window.pwned=4}{link}$$ and $$\\href{javascript:window.pwned=5}{x}$$ cost $5 and $10.",
+                ].join("\n"),
+              );
+              return null;
+            }
+            if (mode === "account-practice") {
+              deliver(
+                [
+                  "Try these.",
+                  "",
+                  "````text",
+                  "```",
+                  "Q: Example inside a longer fence",
+                  "A: Example",
+                  "```",
+                  "````",
+                  "- ```",
+                  "  Q: Example on a list item",
+                  "  A: Example",
+                  "  ```",
+                  "",
+                  "1. **Q:** What is the slope of $y = 2x + 1$?",
+                  "   **A:** 2",
+                  "2. **Q2:** What is the y-intercept?",
+                  "",
+                  "   **A2:** 1",
                 ].join("\n"),
               );
               return null;
@@ -1003,6 +1029,28 @@ test("ChatGPT replies render sanitized Markdown and math while streaming", async
   ).toBeUndefined();
   await expect(log.getByText("Explain slope with a hint.")).toBeVisible();
   await expect(log.locator(".message.user .markdown")).toHaveCount(0);
+});
+
+test("practice replies written in Markdown become flashcards", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-practice");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await expect(log).toContainText("y-intercept");
+  await page
+    .getByRole("button", { name: "Save Q and A lines as flashcards" })
+    .click();
+  const cards = page.locator(".flashcard");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("What is the slope of");
+  await expect(cards.nth(1)).toContainText("What is the y-intercept?");
+  await cards.nth(1).getByRole("button", { name: "Show answer" }).click();
+  await expect(cards.nth(1)).toContainText("1");
 });
 
 test("number fields keep typed values until they are in range", async ({
