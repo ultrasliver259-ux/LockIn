@@ -463,6 +463,14 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
                   "y = mx + b",
                   "\\]",
                   "",
+                  "> \\[",
+                  "> a^2 + b^2",
+                  "> \\]",
+                  "",
+                  "Indented code:",
+                  "",
+                  '    print("\\(x\\)")',
+                  "",
                   "1. Pick two points",
                   "2. Divide",
                   "",
@@ -937,16 +945,26 @@ test("ChatGPT replies render sanitized Markdown and math while streaming", async
   );
   await expect(log).not.toContainText("Receiving reply");
   await expect(log.locator("em")).toHaveText("rise over run");
-  await expect(log.locator(".katex-display")).toHaveCount(1);
-  await expect(log.locator(".katex-display annotation")).toHaveText(
+  await expect(log.locator(".katex-display")).toHaveCount(2);
+  await expect(log.locator(".markdown > .katex-display annotation")).toHaveText(
     "y = mx + b",
   );
+  await expect(log.locator("blockquote")).toHaveCount(1);
+  await expect(log.locator("blockquote blockquote")).toHaveCount(0);
+  await expect(log.locator("blockquote .katex-display annotation")).toHaveText(
+    "a^2 + b^2",
+  );
+  await expect(log.locator("blockquote")).not.toContainText(">");
+  await expect(log.locator("pre code").first()).toHaveText('print("\\(x\\)")');
   await expect(log.locator(".katex annotation").first()).toHaveText(
     "m = \\frac{\\Delta y}{\\Delta x}",
   );
   await expect(log.locator("ol > li")).toHaveCount(2);
   await expect(log.getByRole("table")).toContainText("3");
-  await expect(log.locator("pre code")).toHaveText('print("<b>code</b>")');
+  await expect(log.locator("pre code")).toHaveCount(2);
+  await expect(log.locator("pre code").last()).toHaveText(
+    'print("<b>code</b>")',
+  );
   await expect(log).not.toContainText("\\[");
   await expect(log).not.toContainText("**");
   await expect(log).toContainText("cost $5 and $10.");

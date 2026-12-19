@@ -12,7 +12,7 @@ test("inline backslash math becomes double-dollar text math", () => {
 test("display math on its own line becomes a math block", () => {
   assert.equal(
     normalizeMath("Use:\n\\[\n  y = mx + b\n\\]\nDone."),
-    "Use:\n$$\ny = mx + b\n$$\nDone.",
+    "Use:\n$$\n  y = mx + b\n$$\nDone.",
   );
   assert.equal(normalizeMath("\\[ x^2 \\]"), "$$\nx^2\n$$");
   assert.equal(normalizeMath("> \\[x\\]"), "> $$\n> x\n> $$");
@@ -26,6 +26,28 @@ test("code spans and fences are left alone", () => {
   const fenced = "```\n\\(not math\\)\n```";
   assert.equal(normalizeMath(fenced), fenced);
   assert.equal(normalizeMath("`\\(a\\)` and \\(b\\)"), "`\\(a\\)` and $$b$$");
+  const tilde = "~~~\n\\[x\\]\n~~~";
+  assert.equal(normalizeMath(tilde), tilde);
+});
+
+test("indented code stays literal", () => {
+  assert.equal(
+    normalizeMath('Example:\n\n    print("\\(x\\)")\n\nThen \\(y\\).'),
+    'Example:\n\n    print("\\(x\\)")\n\nThen $$y$$.',
+  );
+  const quoted = ">     \\(z\\) in quoted code";
+  assert.equal(normalizeMath(quoted), quoted);
+});
+
+test("display math keeps its container prefixes", () => {
+  assert.equal(
+    normalizeMath("> \\[\n> y = mx + b\n> \\]"),
+    "> $$\n> y = mx + b\n> $$",
+  );
+  assert.equal(
+    normalizeMath("- Step:\n\n  \\[\n  a^2\n  \\]"),
+    "- Step:\n\n  $$\n  a^2\n  $$",
+  );
 });
 
 test("unclosed delimiters and prices stay as text", () => {
