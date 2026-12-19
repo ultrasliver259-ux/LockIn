@@ -336,6 +336,7 @@ type DesktopMode =
   | "account-invalid"
   | "account-invalid-partial"
   | "account-unsupported"
+  | "account-markdown"
   | "api";
 
 async function bootDesktopTutor(page: Page, mode: DesktopMode) {
@@ -448,6 +449,39 @@ async function bootDesktopTutor(page: Page, mode: DesktopMode) {
             if (mode === "account-incomplete") {
               deliver("Partial reply");
               throw "PROVIDER_STREAM_INCOMPLETE";
+            }
+            if (mode === "account-markdown") {
+              deliver("## Slope\n\nThe **slope** is \\(m = \\frac{");
+              await new Promise<void>((resolve) => {
+                app.releaseChatGptDelta = () => resolve();
+              });
+              deliver(
+                [
+                  "\\Delta y}{\\Delta x}\\) and *rise over run*.",
+                  "",
+                  "\\[",
+                  "y = mx + b",
+                  "\\]",
+                  "",
+                  "1. Pick two points",
+                  "2. Divide",
+                  "",
+                  "| x | y |",
+                  "| - | - |",
+                  "| 1 | 3 |",
+                  "",
+                  "```python",
+                  'print("<b>code</b>")',
+                  "```",
+                  "",
+                  '<img src="x" onerror="window.pwned=1"><script>window.pwned=2</script>',
+                  "",
+                  "[click me](javascript:window.pwned=3) ![tracker](https://example.com/t.png)",
+                  "",
+                  "$\\href{javascript:window.pwned=4}{link}$$ and $$\\href{javascript:window.pwned=5}{x}$$ cost $5 and $10.",
+                ].join("\n"),
+              );
+              return null;
             }
             if (mode === "account-invalid") throw "INVALID_PROVIDER_STREAM";
             if (mode === "account-invalid-partial") {
@@ -877,4 +911,53 @@ test("main screens meet serious accessibility checks", async ({ page }) => {
     );
     expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
   }
+});
+
+test("ChatGPT replies render sanitized Markdown and math while streaming", async ({
+  page,
+}) => {
+  await bootDesktopTutor(page, "account-markdown");
+  await page
+    .getByLabel("Provider", { exact: true })
+    .selectOption("chatgpt-account");
+  await approveTutor(page);
+  const log = page.getByRole("log", { name: "Conversation history" });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log).toContainText("Receiving reply");
+  await expect(
+    log.getByRole("heading", { name: "Slope", level: 4 }),
+  ).toBeVisible();
+  await expect(log.locator("strong")).toHaveText("slope");
+  await expect(log.locator(".katex")).toHaveCount(0);
+  await expect(log).toContainText("m = \\frac{");
+  await page.evaluate(() =>
+    (
+      window as unknown as { releaseChatGptDelta: () => void }
+    ).releaseChatGptDelta(),
+  );
+  await expect(log).not.toContainText("Receiving reply");
+  await expect(log.locator("em")).toHaveText("rise over run");
+  await expect(log.locator(".katex-display")).toHaveCount(1);
+  await expect(log.locator(".katex-display annotation")).toHaveText(
+    "y = mx + b",
+  );
+  await expect(log.locator(".katex annotation").first()).toHaveText(
+    "m = \\frac{\\Delta y}{\\Delta x}",
+  );
+  await expect(log.locator("ol > li")).toHaveCount(2);
+  await expect(log.getByRole("table")).toContainText("3");
+  await expect(log.locator("pre code")).toHaveText('print("<b>code</b>")');
+  await expect(log).not.toContainText("\\[");
+  await expect(log).not.toContainText("**");
+  await expect(log).toContainText("cost $5 and $10.");
+  await expect(log).toContainText("click me");
+  await expect(log.locator("a, img, script, iframe, b")).toHaveCount(0);
+  await expect(log.locator("[onerror], [href], [src]")).toHaveCount(0);
+  await log.getByText("click me").click();
+  await expect(page).toHaveURL(/#\/tutor/);
+  expect(
+    await page.evaluate(() => (window as unknown as { pwned?: number }).pwned),
+  ).toBeUndefined();
+  await expect(log.getByText("Explain slope with a hint.")).toBeVisible();
+  await expect(log.locator(".message.user .markdown")).toHaveCount(0);
 });
