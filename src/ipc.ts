@@ -133,7 +133,7 @@ export const desktop = {
 };
 
 // Transport or deserialization failures may originate in Tauri before a command runs.
-const errors = [
+export const desktopErrors = [
   "DATABASE",
   "ABORTED",
   "CONSENT_REQUIRED",
@@ -177,7 +177,7 @@ export function errorCode(error: unknown) {
   )
     return "ABORTED";
   const value = error instanceof Error ? error.message : error;
-  return errors.find((code) => code === value) ?? "IPC_FAILURE";
+  return desktopErrors.find((code) => code === value) ?? "IPC_FAILURE";
 }
 
 const reasons = [

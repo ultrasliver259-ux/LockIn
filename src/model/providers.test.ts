@@ -77,6 +77,14 @@ test("provider errors stay generic and do not echo keys", () => {
   );
 });
 
+test("every desktop error code has its own explanation", async () => {
+  const { desktopErrors } = await import("../ipc.ts");
+  const generic = explain("IPC_FAILURE");
+  for (const code of desktopErrors) {
+    assert.notDeepEqual(explain(code), generic, code);
+  }
+});
+
 test("pasted API keys are trimmed and unsendable keys are refused", () => {
   assert.equal(cleanKey("  sk-test_123\r\n"), "sk-test_123");
   assert.equal(cleanKey("sk-ant-api03-AbC"), "sk-ant-api03-AbC");
