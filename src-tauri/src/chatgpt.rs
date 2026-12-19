@@ -777,6 +777,10 @@ async fn reply(
                 }
             }
         }
+        // Text before a failure in this chunk has been delivered; report the failure now.
+        if let Some(error) = decoder.failed() {
+            return Err(error);
+        }
     }
     decoder.finish()?;
     if !output {
@@ -1019,7 +1023,7 @@ mod tests {
         );
         let (result, text, diagnostic) = ask_served(raw).await;
         assert_eq!(result, Err("PROVIDER_STREAM_FAILED"));
-        assert!(text.is_empty() || text == "private answer");
+        assert_eq!(text, "private answer");
         assert_eq!(diagnostic.provider_code, Some("other"));
         assert_eq!(diagnostic.events["other"], 1);
         let shown = serde_json::to_string(&diagnostic).unwrap();
@@ -1036,8 +1040,7 @@ mod tests {
         );
         let (result, text, diagnostic) = ask_served(raw).await;
         assert_eq!(result, Err("PLAN_LIMIT"));
-        // Text that shares a network chunk with the error is not delivered.
-        assert!(text.is_empty() || text == "part");
+        assert_eq!(text, "part");
         assert_eq!(
             diagnostic.provider_code,
             Some("subscription_sharing_usage_limit_exceeded")

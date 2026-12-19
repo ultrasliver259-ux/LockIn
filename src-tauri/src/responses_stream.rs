@@ -98,23 +98,29 @@ pub fn error_code(value: &Value) -> Option<&'static str> {
 
 impl Decoder {
     /// Accept arbitrary byte chunks, including splits inside UTF-8 and CRLF.
+    ///
+    /// Events decoded before a failure in the same chunk are still returned. The
+    /// failure itself is returned by the next `push` or by `finish`, so text that
+    /// shares a network chunk with a terminal error is not lost.
     pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<Event>, &'static str> {
         if let Some(error) = self.error {
             return Err(error);
         }
-        let result = self.decode(chunk);
-        if let Err(error) = result {
+        let mut events = Vec::new();
+        if let Err(error) = self.decode(chunk, &mut events) {
             self.error = Some(error);
+            if events.is_empty() {
+                return Err(error);
+            }
         }
-        result
+        Ok(events)
     }
 
-    fn decode(&mut self, chunk: &[u8]) -> Result<Vec<Event>, &'static str> {
+    fn decode(&mut self, chunk: &[u8], events: &mut Vec<Event>) -> Result<(), &'static str> {
         if chunk.len() > MAX_BYTES - self.bytes {
             return Err("PROVIDER_STREAM_TOO_LARGE");
         }
         self.bytes += chunk.len();
-        let mut events = Vec::new();
         for segment in chunk.split_inclusive(|byte| *byte == b'\n') {
             self.line.extend_from_slice(segment);
             if !self.started {
@@ -145,7 +151,7 @@ impl Decoder {
             }
             self.line.clear();
         }
-        Ok(events)
+        Ok(())
     }
 
     fn dispatch(&mut self) -> Result<Option<Event>, &'static str> {
@@ -187,6 +193,11 @@ impl Decoder {
     /// The allowlisted provider code of a terminal `error` or `response.failed` event.
     pub fn provider_code(&self) -> Option<&'static str> {
         self.provider_code
+    }
+
+    /// The failure recorded so far, if any.
+    pub fn failed(&self) -> Option<&'static str> {
+        self.error
     }
 
     pub fn completed(&self) -> bool {
@@ -333,6 +344,25 @@ mod tests {
         }
         let late = format!("{DONE}{DELTA}");
         assert_eq!(run(&late), (vec![Event::Completed(Some(7))], Err(INVALID)));
+    }
+
+    #[test]
+    fn text_before_an_error_in_the_same_chunk_is_kept() {
+        let wire = format!(
+            "{DELTA}data: {{\"type\":\"response.failed\",\"response\":{{\"error\":{{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}}}}\n\n"
+        );
+        let mut decoder = Decoder::default();
+        assert_eq!(
+            decoder.push(wire.as_bytes()),
+            Ok(vec![Event::Text("café ✓".into())])
+        );
+        assert_eq!(decoder.failed(), Some("PLAN_LIMIT"));
+        assert_eq!(decoder.push(b"more"), Err("PLAN_LIMIT"));
+        assert_eq!(decoder.finish(), Err("PLAN_LIMIT"));
+        assert_eq!(
+            run(&wire),
+            (vec![Event::Text("café ✓".into())], Err("PLAN_LIMIT"))
+        );
     }
 
     #[test]
