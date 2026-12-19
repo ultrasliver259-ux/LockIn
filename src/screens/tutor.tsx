@@ -22,6 +22,7 @@ import {
   type Thread,
   type TutorContext,
 } from "../session.tsx";
+import { MarkdownReply } from "../ui/markdown.tsx";
 import {
   Alert,
   Button,
@@ -537,11 +538,20 @@ export function Tutor() {
                             : "Reply"}
                     </span>
                     <br />
-                    {message.text
-                      ? message.text
-                      : message.streaming
-                        ? "Waiting for the first words."
-                        : ""}
+                    {message.text ? (
+                      message.role === "assistant" ? (
+                        <MarkdownReply
+                          text={message.text}
+                          streaming={Boolean(message.streaming)}
+                        />
+                      ) : (
+                        message.text
+                      )
+                    ) : message.streaming ? (
+                      "Waiting for the first words."
+                    ) : (
+                      ""
+                    )}
                     {message.context ? (
                       <details className="message-context">
                         <summary>Included context</summary>
