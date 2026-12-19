@@ -188,6 +188,9 @@ test("browser preview cannot connect ChatGPT or collect a password", async ({
   await page.goto("/#/privacy");
   const privacy = page.getByRole("region", { name: "ChatGPT account" });
   await expect(privacy).toContainText("Connecting sends no coursework");
+  await expect(privacy).toContainText(
+    "After you confirm, Tutor sends the previewed text along with LockIn’s standard tutoring instructions and the mode you selected.",
+  );
   await expect(privacy).toContainText("check Settings → Security in ChatGPT");
   await expect(privacy).toContainText("leaves the connection in place");
   await page.goto("/#/providers");

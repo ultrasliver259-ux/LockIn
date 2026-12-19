@@ -75,8 +75,9 @@ export function Privacy() {
             In the desktop app, you can link an eligible ChatGPT account under
             Providers → Sign in with ChatGPT. You sign in with OpenAI in your
             browser. LockIn never asks for your ChatGPT password. Connecting
-            sends no coursework. Tutor sends the text shown in its preview only
-            after you confirm.
+            sends no coursework. After you confirm, Tutor sends the previewed
+            text along with LockIn’s standard tutoring instructions and the mode
+            you selected.
           </p>
           <p>
             LockIn saves the connection in your device’s credential store. To
