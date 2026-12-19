@@ -68,12 +68,18 @@ impl Route {
     pub fn set_key(&self, key: Option<String>) -> Result<()> {
         let e = self.entry()?;
         match key {
-            Some(k) if !k.trim().is_empty() => e.set_password(&k),
+            Some(k) => e.set_password(clean_key(&k).ok_or(INVALID)?),
             None => e.delete_credential(),
-            _ => return Err(INVALID),
         }
         .map_err(|_| VAULT)
     }
+}
+/// A pasted key often carries a trailing newline or space. Providers reject such a
+/// key, and a newline cannot be sent in a header at all, so keep only the trimmed
+/// key and refuse one with any other whitespace or control or non-ASCII character.
+fn clean_key(key: &str) -> Option<&str> {
+    let key = key.trim();
+    (!key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic())).then_some(key)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -175,7 +181,9 @@ async fn dispatch(db: &Store, r: &Request, body: Value, url: Url) -> Result<Stri
         .map_err(|_| INVALID)?;
     let mut request = client.post(url).json(&body);
     if p != "ollama" {
-        let k = r.route.entry()?.get_password().map_err(|_| VAULT)?;
+        let stored = r.route.entry()?.get_password().map_err(|_| VAULT)?;
+        // Keys saved before trimming was added may still carry whitespace.
+        let k = clean_key(&stored).ok_or(VAULT)?.to_owned();
         request = if p == "anthropic" {
             request
                 .header("x-api-key", k)
@@ -225,6 +233,14 @@ async fn dispatch(db: &Store, r: &Request, body: Value, url: Url) -> Result<Stri
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pasted_keys_are_trimmed_and_unsendable_keys_refused() {
+        assert_eq!(super::clean_key("  sk-test_123\r\n"), Some("sk-test_123"));
+        assert_eq!(super::clean_key("sk-test"), Some("sk-test"));
+        for bad in ["", " \n\t", "sk test", "sk-\ntest", "sk-tést", "sk-\u{7f}"] {
+            assert_eq!(super::clean_key(bad), None, "{bad:?}");
+        }
+    }
     use super::*;
     async fn mock_chat(status: u16, answer: &'static str) -> (Result<String>, crate::Usage) {
         use std::io::{Read, Write};
