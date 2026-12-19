@@ -64,7 +64,11 @@ export const desktop = {
     invoke<ChatGptStatus>("chatgpt_connect", { eligibleAndConsented }),
   chatgptCancelConnect: () => invoke<boolean>("chatgpt_cancel_connect"),
   chatgptStatus: () => invoke<ChatGptStatus>("chatgpt_status"),
-  chatgptDisconnect: () => invoke<boolean>("chatgpt_disconnect"),
+  chatgptDisconnect: (clearCorruptRegistration?: boolean) =>
+    invoke<boolean>(
+      "chatgpt_disconnect",
+      clearCorruptRegistration ? { clearCorruptRegistration } : {},
+    ),
   chatgptModels: () => invoke<ChatGptModel[]>("chatgpt_models"),
   chatgptDiagnostic: () =>
     invoke<ChatGptDiagnostic | null>("chatgpt_diagnostic"),
@@ -159,6 +163,8 @@ const errors = [
   "BUDGET_EXCEEDED",
   "INVALID_PROVIDER",
   "CREDENTIAL_UNAVAILABLE",
+  "CHATGPT_REGISTRATION_CORRUPT",
+  "CHATGPT_RECOVERY_NOT_NEEDED",
   "ACTIVE_ASSESSMENT",
   "PROVIDER_REJECTED",
   "PROVIDER_UNCONFIRMED",

@@ -41,7 +41,8 @@ export const gateway = {
   chatGptStatus: () => call(desktop.chatgptStatus),
   connectChatGpt: (confirmed: boolean) =>
     call(() => desktop.chatgptConnect(confirmed)),
-  disconnectChatGpt: () => call(desktop.chatgptDisconnect),
+  disconnectChatGpt: (clearCorruptRegistration?: boolean) =>
+    call(() => desktop.chatgptDisconnect(clearCorruptRegistration)),
   chatGptModels: () => call(desktop.chatgptModels),
   chatGptAsk: (request: ChatGptRequest, receiveText: (delta: string) => void) =>
     call(() => desktop.chatgptAsk(request, receiveText)),

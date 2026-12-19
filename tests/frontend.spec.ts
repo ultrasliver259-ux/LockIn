@@ -308,6 +308,171 @@ test("desktop ChatGPT connection requires consent and supports cancellation and 
   ]);
 });
 
+test("an unreadable ChatGPT connection requires confirmation before local recovery", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    let registration = "corrupt";
+    let clears = 0;
+    const app = window as unknown as {
+      isTauri: boolean;
+      recoveryCalls: typeof calls;
+      __TAURI_INTERNALS__: {
+        invoke: (
+          command: string,
+          args: Record<string, unknown>,
+        ) => Promise<unknown>;
+      };
+    };
+    app.isTauri = true;
+    app.recoveryCalls = calls;
+    localStorage.setItem(
+      "lockin.preferences.v1",
+      JSON.stringify({ onboarded: true, desk: "saved" }),
+    );
+    app.__TAURI_INTERNALS__ = {
+      invoke: async (command, args) => {
+        calls.push({ command, args });
+        switch (command) {
+          case "chatgpt_status":
+            if (registration === "corrupt")
+              throw "CHATGPT_REGISTRATION_CORRUPT";
+            return { connected: false, planUsageGranted: false };
+          case "chatgpt_disconnect":
+            if (args.clearCorruptRegistration !== true)
+              throw "CHATGPT_REGISTRATION_CORRUPT";
+            clears += 1;
+            if (clears === 1) throw "CREDENTIAL_UNAVAILABLE";
+            registration = "missing";
+            return false;
+          case "has_key":
+            return false;
+          case "usage":
+            return { tokens: 0, micros: 0, unconfirmed: 0 };
+          default:
+            return [];
+        }
+      },
+    };
+  });
+  await page.goto("/#/providers");
+  const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
+  const recover = panel.getByRole("button", {
+    name: "Clear saved ChatGPT connection",
+  });
+  const dialog = page.getByRole("dialog", {
+    name: "Clear saved ChatGPT connection?",
+  });
+  await expect(panel.getByRole("alert")).toContainText(
+    "could not read the saved",
+  );
+  await recover.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await panel.getByRole("button", { name: "Check connection status" }).click();
+  await expect(recover).toBeEnabled();
+
+  await recover.click();
+  await dialog.getByRole("button", { name: "Clear connection" }).click();
+  await expect(panel.getByRole("alert")).toContainText("credential store");
+  await expect(panel.getByRole("status")).not.toContainText(
+    "Local access was cleared",
+  );
+
+  await recover.click();
+  await dialog.getByRole("button", { name: "Clear connection" }).click();
+  await expect(panel.getByRole("status")).toContainText(
+    "Local access was cleared. To remove access in ChatGPT, go to Settings → Security.",
+  );
+  await expect(panel.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Continue with ChatGPT" }),
+  ).toBeDisabled();
+  const calls = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          recoveryCalls: { command: string; args: unknown }[];
+        }
+      ).recoveryCalls,
+  );
+  expect(calls.filter((call) => call.command.startsWith("chatgpt_"))).toEqual([
+    { command: "chatgpt_status", args: {} },
+    { command: "chatgpt_status", args: {} },
+    { command: "chatgpt_disconnect", args: { clearCorruptRegistration: true } },
+    { command: "chatgpt_disconnect", args: { clearCorruptRegistration: true } },
+  ]);
+});
+
+test("corruption found during sign-in can be recovered only while it remains corrupt", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let repaired = false;
+    const app = window as unknown as {
+      isTauri: boolean;
+      __TAURI_INTERNALS__: {
+        invoke: (
+          command: string,
+          args: Record<string, unknown>,
+        ) => Promise<unknown>;
+      };
+    };
+    app.isTauri = true;
+    localStorage.setItem(
+      "lockin.preferences.v1",
+      JSON.stringify({ onboarded: true, desk: "saved" }),
+    );
+    app.__TAURI_INTERNALS__ = {
+      invoke: async (command, args) => {
+        switch (command) {
+          case "chatgpt_status":
+            return { connected: repaired, planUsageGranted: repaired };
+          case "chatgpt_connect":
+            throw "CHATGPT_REGISTRATION_CORRUPT";
+          case "chatgpt_disconnect":
+            if (args.clearCorruptRegistration !== true)
+              throw "UNEXPECTED_DISCONNECT";
+            repaired = true;
+            throw "CHATGPT_RECOVERY_NOT_NEEDED";
+          case "has_key":
+            return false;
+          case "usage":
+            return { tokens: 0, micros: 0, unconfirmed: 0 };
+          default:
+            return [];
+        }
+      },
+    };
+  });
+  await page.goto("/#/providers");
+  const panel = page.getByRole("region", { name: "Sign in with ChatGPT" });
+  await panel.getByRole("checkbox", { name: /at least 13/ }).check();
+  await panel
+    .getByRole("checkbox", { name: /authorize eligible plan usage/ })
+    .check();
+  await panel.getByRole("button", { name: "Continue with ChatGPT" }).click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "could not read the saved",
+  );
+  const recover = panel.getByRole("button", {
+    name: "Clear saved ChatGPT connection",
+  });
+  await recover.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Clear connection" })
+    .click();
+  await expect(panel.getByRole("alert")).toContainText("connection changed");
+  await expect(panel.getByRole("status")).not.toContainText(
+    "Local access was cleared",
+  );
+  await expect(recover).toHaveCount(0);
+  await panel.getByRole("button", { name: "Check connection status" }).click();
+  await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
+});
+
 test("tutor blocks uncertain requests and keeps flashcards local", async ({
   page,
 }) => {
