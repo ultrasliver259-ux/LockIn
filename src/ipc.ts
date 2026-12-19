@@ -46,6 +46,19 @@ export interface ChatGptModel {
   slug: string;
   display_name: string;
 }
+/**
+ * What the last ChatGPT reply looked like on the wire. Every string is a fixed
+ * known value or "other"; it holds no prompt, reply, model or request ID.
+ */
+export interface ChatGptDiagnostic {
+  http_status: number | null;
+  content_type: string | null;
+  events: Record<string, number>;
+  bytes: number;
+  completed: boolean;
+  provider_code: string | null;
+  code: string | null;
+}
 export const desktop = {
   chatgptConnect: (eligibleAndConsented: boolean) =>
     invoke<ChatGptStatus>("chatgpt_connect", { eligibleAndConsented }),
@@ -53,6 +66,8 @@ export const desktop = {
   chatgptStatus: () => invoke<ChatGptStatus>("chatgpt_status"),
   chatgptDisconnect: () => invoke<boolean>("chatgpt_disconnect"),
   chatgptModels: () => invoke<ChatGptModel[]>("chatgpt_models"),
+  chatgptDiagnostic: () =>
+    invoke<ChatGptDiagnostic | null>("chatgpt_diagnostic"),
   chatgptAsk: (
     request: ChatGptRequest,
     receiveText: (delta: string) => void,

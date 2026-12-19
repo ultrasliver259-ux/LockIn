@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use lockin::chatgpt::{ChatGpt, Model as ChatGptModel, PlanRequest, Status as ChatGptStatus};
+use lockin::chatgpt::{
+    ChatGpt, Model as ChatGptModel, PlanRequest, Status as ChatGptStatus, StreamDiagnostic,
+};
 use lockin::imports::{Attendance, Metadata, Provenance};
 use lockin::{
     tutor::{self, Request, Route},
@@ -114,6 +116,10 @@ async fn chatgpt_ask(
         })
         .await
 }
+#[tauri::command]
+async fn chatgpt_diagnostic(chatgpt: State<'_, ChatGpt>) -> Result<Option<StreamDiagnostic>> {
+    Ok(chatgpt.last_diagnostic())
+}
 fn trusted_labels(window: &str, webview: &str) -> bool {
     window == "main" && webview == "main"
 }
@@ -149,7 +155,8 @@ fn main() {
                 chatgpt_status,
                 chatgpt_disconnect,
                 chatgpt_models,
-                chatgpt_ask
+                chatgpt_ask,
+                chatgpt_diagnostic
             ];
             move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
                 let view = invoke.message.webview_ref();
