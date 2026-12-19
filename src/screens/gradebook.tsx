@@ -182,7 +182,7 @@ export function Gradebook() {
                   const needed =
                     assignment.status === "bonus"
                       ? null
-                      : scoreNeeded(course, assignment.id, target);
+                      : scoreNeeded(projectedCourse, assignment.id, target);
                   return (
                     <tr key={assignment.id}>
                       <td>{assignment.title}</td>
