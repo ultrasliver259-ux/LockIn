@@ -63,9 +63,11 @@ function leaves(line: string, open: Fence): boolean {
 /**
  * A fence closes only on a line holding nothing but a run of the same
  * character at least as long as the one that opened it, so a shorter run
- * inside a longer fence stays part of the example.
+ * inside a longer fence stays part of the example. The line must carry
+ * exactly the fence's own quote markers: an extra ">" is literal code.
  */
 function closes(line: string, open: Fence): boolean {
+  if (depth(line) !== open.depth) return false;
   const match = closer.exec(line.trim().replace(quotes, ""));
   return (
     match !== null &&

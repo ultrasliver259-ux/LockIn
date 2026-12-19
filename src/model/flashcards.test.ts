@@ -232,3 +232,38 @@ test("an unindented fence after a list item fence opens a new fence", () => {
   ].join("\n");
   assert.deepEqual(practiceCards(reply), [{ front: "Real", back: "Answer" }]);
 });
+
+test("a quoted fence line inside a fence is code, not a closer", () => {
+  const topLevel = [
+    "```",
+    "> ```",
+    "Q: Example",
+    "A: Example",
+    "```",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(topLevel), [
+    { front: "Real", back: "Answer" },
+  ]);
+  const quoted = [
+    "> ```",
+    "> > ```",
+    "> Q: Example",
+    "> A: Example",
+    "> ```",
+    "> Q: Real",
+    "> A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(quoted), [{ front: "Real", back: "Answer" }]);
+  const tilde = [
+    "> ~~~",
+    "> > ~~~",
+    "> Q: Example",
+    "> A: Example",
+    "> ~~~",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(tilde), [{ front: "Real", back: "Answer" }]);
+});
