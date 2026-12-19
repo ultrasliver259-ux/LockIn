@@ -44,3 +44,41 @@ test("unpaired and unlabeled lines are skipped", () => {
     { front: "second", back: "answer to second" },
   ]);
 });
+
+test("numbered labels must match before they pair", () => {
+  assert.deepEqual(practiceCards("Q1: What is 2 + 2?\nA2: 9"), []);
+  assert.deepEqual(
+    practiceCards(
+      "**Q1:** What is 2 + 2?\n**Q2:** What is 3 + 3?\n**A2:** 6\n**Q3:** What is 4 + 4?\n**A3:** 8",
+    ),
+    [
+      { front: "What is 3 + 3?", back: "6" },
+      { front: "What is 4 + 4?", back: "8" },
+    ],
+  );
+  assert.deepEqual(practiceCards("Q01: Name a prime.\nA1: 7"), [
+    { front: "Name a prime.", back: "7" },
+  ]);
+  assert.deepEqual(practiceCards("Question 3: Half of 10?\nAnswer: 5"), [
+    { front: "Half of 10?", back: "5" },
+  ]);
+});
+
+test("fenced examples do not become cards", () => {
+  const reply = [
+    "Use this format:",
+    "```",
+    "Q: Your question",
+    "A: Your answer",
+    "```",
+    "> ~~~",
+    "> Q: quoted example",
+    "> A: quoted answer",
+    "> ~~~",
+    "Q: What is 5 × 2?",
+    "A: 10",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [
+    { front: "What is 5 × 2?", back: "10" },
+  ]);
+});
