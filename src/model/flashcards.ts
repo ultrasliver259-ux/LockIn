@@ -5,7 +5,36 @@ type Labeled = { kind: "q" | "a"; number: string | null; text: string };
 const listMarker = /^(?:>\s*|#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/;
 const labeled =
   /^(?:\*\*|__|\*|_)?(q|question|a|answer)(?:\s*(\d+))?\s*(?:\*\*|__|\*|_)?\s*:\s*(?:\*\*|__|\*|_)?\s*(.+)$/i;
-const fence = /^(?:>\s*)*(?:```|~~~)/;
+const quotes = /^(?:>\s*)*/;
+const opener = /^(`{3,}|~{3,})/;
+const closer = /^(`{3,}|~{3,})\s*$/;
+
+type Fence = { mark: string; length: number };
+
+/** Returns the fence a line opens, after any quote and list markers. */
+function opens(line: string): Fence | null {
+  let rest = line.trim().replace(quotes, "");
+  for (let guard = 0; guard < 4 && listMarker.test(rest); guard += 1) {
+    rest = rest.replace(listMarker, "").replace(quotes, "");
+  }
+  const match = opener.exec(rest);
+  if (!match) return null;
+  return { mark: match[1][0], length: match[1].length };
+}
+
+/**
+ * A fence closes only on a line holding nothing but a run of the same
+ * character at least as long as the one that opened it, so a shorter run
+ * inside a longer fence stays part of the example.
+ */
+function closes(line: string, open: Fence): boolean {
+  const match = closer.exec(line.trim().replace(quotes, ""));
+  return (
+    match !== null &&
+    match[1][0] === open.mark &&
+    match[1].length >= open.length
+  );
+}
 
 function label(line: string): Labeled | null {
   let rest = line.trim();
@@ -36,13 +65,14 @@ function label(line: string): Labeled | null {
  */
 export function practiceCards(reply: string): CardText[] {
   const lines: Labeled[] = [];
-  let fenced = false;
+  let open: Fence | null = null;
   for (const line of reply.split(/\r?\n/)) {
-    if (fence.test(line.trim())) {
-      fenced = !fenced;
+    if (open) {
+      if (closes(line, open)) open = null;
       continue;
     }
-    if (fenced) continue;
+    open = opens(line);
+    if (open) continue;
     const found = label(line);
     if (found) lines.push(found);
   }

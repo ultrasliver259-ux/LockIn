@@ -82,3 +82,56 @@ test("fenced examples do not become cards", () => {
     { front: "What is 5 × 2?", back: "10" },
   ]);
 });
+
+test("a shorter fence inside a longer one does not close it", () => {
+  const reply = [
+    "````markdown",
+    "```",
+    "Q: Example inside the outer fence",
+    "A: Still an example",
+    "```",
+    "Q: Also an example",
+    "A: Also an example",
+    "````",
+    "Q: What is 6 × 7?",
+    "A: 42",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [
+    { front: "What is 6 × 7?", back: "42" },
+  ]);
+});
+
+test("a fence only closes on the same character with nothing after it", () => {
+  const reply = [
+    "```",
+    "~~~",
+    "``` not a closer",
+    "Q: Example",
+    "A: Example",
+    "```",
+    "Q: Real question",
+    "A: Real answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [
+    { front: "Real question", back: "Real answer" },
+  ]);
+});
+
+test("a fence opened on a list item hides its examples", () => {
+  const reply = [
+    "1. Write each card like this:",
+    "2. ```",
+    "   Q: Example question",
+    "   A: Example answer",
+    "   ```",
+    "- > ~~~",
+    "  > Q: Quoted example",
+    "  > A: Quoted answer",
+    "  > ~~~",
+    "Q: What is 9 − 4?",
+    "A: 5",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [
+    { front: "What is 9 − 4?", back: "5" },
+  ]);
+});
