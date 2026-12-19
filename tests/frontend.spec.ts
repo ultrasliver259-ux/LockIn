@@ -979,3 +979,29 @@ test("ChatGPT replies render sanitized Markdown and math while streaming", async
   await expect(log.getByText("Explain slope with a hint.")).toBeVisible();
   await expect(log.locator(".message.user .markdown")).toHaveCount(0);
 });
+
+test("number fields keep typed values until they are in range", async ({
+  page,
+}) => {
+  await useSample(page);
+  await page.goto("/#/planner");
+  const budget = page.getByLabel("Budget today, in minutes");
+  await budget.click();
+  await budget.press("Control+A");
+  await budget.pressSequentially("300");
+  await expect(budget).toHaveValue("300");
+  await expect(page.getByRole("heading", { name: /planned$/ })).toBeVisible();
+  await budget.press("Control+A");
+  await budget.press("Backspace");
+  await expect(budget).toHaveValue("");
+  await budget.blur();
+  await expect(budget).toHaveValue("300");
+  await page.goto("/#/settings");
+  const target = page.getByLabel("Target GPA");
+  await target.click();
+  await target.press("Control+A");
+  await target.pressSequentially("3.5");
+  await expect(target).toHaveValue("3.5");
+  await page.reload();
+  await expect(page.getByLabel("Target GPA")).toHaveValue("3.5");
+});
