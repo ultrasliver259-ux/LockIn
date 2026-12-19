@@ -15,6 +15,7 @@ import {
   providerList,
   validateSettings,
 } from "../model/providers.ts";
+import { practiceCards } from "../model/flashcards.ts";
 import { plainTextFile } from "../model/text.ts";
 import {
   uid,
@@ -430,14 +431,7 @@ export function Tutor() {
       setAlert("There is no practice reply to read yet.");
       return;
     }
-    const found: { front: string; back: string }[] = [];
-    const lines = last.text.split(/\n+/);
-    for (let index = 0; index < lines.length; index += 1) {
-      const question = /^Q:\s*(.+)/.exec(lines[index] ?? "");
-      const answer = /^A:\s*(.+)/.exec(lines[index + 1] ?? "");
-      if (question && answer)
-        found.push({ front: question[1], back: answer[1] });
-    }
+    const found = practiceCards(last.text);
     if (!found.length) {
       setAlert(
         "No Q: and A: lines were found. Add a flashcard yourself, or ask for that format.",
