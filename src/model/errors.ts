@@ -149,6 +149,34 @@ export function explain(code: string, provider?: ProviderId) {
       detail:
         "The saved connection is no longer valid. Reconnect on the Providers screen. This request stayed on the ChatGPT account.",
     },
+    CHATGPT_AUTH_FAILED: {
+      title: "ChatGPT did not accept the connection",
+      detail:
+        "LockIn could not reach ChatGPT's sign-in service or read its answer. Check your connection and try again. If it keeps failing, reconnect on the Providers screen.",
+    },
+    CHATGPT_SESSION_BUSY: {
+      title: "Another LockIn window is using ChatGPT",
+      detail:
+        "Another running copy of LockIn holds this ChatGPT connection. Close it, then try again.",
+    },
+    CHATGPT_AUTH_TIMEOUT: {
+      title: "ChatGPT sign-in timed out",
+      detail: "Start again on the Providers screen when you are ready.",
+    },
+    CHATGPT_AUTH_CANCELLED: {
+      title: "ChatGPT sign-in was cancelled",
+      detail: "Nothing was connected. Start again on the Providers screen.",
+    },
+    CHATGPT_BROWSER_FAILED: {
+      title: "The system browser did not open",
+      detail:
+        "LockIn could not open your browser for ChatGPT sign-in. Try again on the Providers screen.",
+    },
+    CHATGPT_CONSENT_DECLINED: {
+      title: "ChatGPT plan access was declined",
+      detail:
+        "LockIn did not get permission to use your ChatGPT plan. You can connect again on the Providers screen.",
+    },
     PROVIDER_STREAM_FAILED: {
       title: "The reply did not finish",
       detail:
