@@ -9,17 +9,55 @@ const quotes = /^(?:>\s*)*/;
 const opener = /^(`{3,}|~{3,})/;
 const closer = /^(`{3,}|~{3,})\s*$/;
 
-type Fence = { mark: string; length: number };
+type Fence = { mark: string; length: number; depth: number; indent: number };
 
-/** Returns the fence a line opens, after any quote and list markers. */
+/** Counts the quote markers (">") that start a line. */
+function depth(line: string): number {
+  return (quotes.exec(line.trim())?.[0].match(/>/g) ?? []).length;
+}
+
+/** Counts the columns of indentation and quote markers before a line's text. */
+function column(line: string): number {
+  return /^[\s>]*/.exec(line.replace(/\t/g, "    "))?.[0].length ?? 0;
+}
+
+/**
+ * Returns the fence a line opens, after any quote and list markers. A fence
+ * opened on a list item records the column where the item's text starts.
+ */
 function opens(line: string): Fence | null {
-  let rest = line.trim().replace(quotes, "");
-  for (let guard = 0; guard < 4 && listMarker.test(rest); guard += 1) {
-    rest = rest.replace(listMarker, "").replace(quotes, "");
+  const raw = line.replace(/\t/g, "    ").trimEnd();
+  let rest = raw.trimStart();
+  let offset = raw.length - rest.length;
+  let quoted = 0;
+  let indent = 0;
+  for (let guard = 0; guard < 8; guard += 1) {
+    const marker = listMarker.exec(rest);
+    if (!marker) break;
+    if (rest.startsWith(">")) quoted += 1;
+    else indent = offset + marker[0].length;
+    rest = rest.slice(marker[0].length);
+    offset += marker[0].length;
   }
   const match = opener.exec(rest);
   if (!match) return null;
-  return { mark: match[1][0], length: match[1].length };
+  return {
+    mark: match[1][0],
+    length: match[1].length,
+    depth: quoted,
+    indent,
+  };
+}
+
+/**
+ * Markdown ends a fence when its container ends: a quote ends at a line with
+ * fewer quote markers, and a list item at a non-blank line indented less than
+ * the item's text. That line is then read as ordinary Markdown.
+ */
+function leaves(line: string, open: Fence): boolean {
+  if (depth(line) < open.depth) return true;
+  if (!open.indent || !line.trim().replace(quotes, "").trim()) return false;
+  return column(line) < open.indent;
 }
 
 /**
@@ -50,7 +88,9 @@ function label(line: string): Labeled | null {
   if (!text) return null;
   return {
     kind: match[1][0].toLowerCase() as "q" | "a",
-    number: match[2] ? String(Number(match[2])) : null,
+    // Compare digits as text: Number() rounds long labels, so Q9007199254740992
+    // and A9007199254740993 would otherwise look equal.
+    number: match[2] ? match[2].replace(/^0+(?=\d)/, "") : null,
     text,
   };
 }
@@ -67,6 +107,7 @@ export function practiceCards(reply: string): CardText[] {
   const lines: Labeled[] = [];
   let open: Fence | null = null;
   for (const line of reply.split(/\r?\n/)) {
+    if (open && leaves(line, open)) open = null;
     if (open) {
       if (closes(line, open)) open = null;
       continue;

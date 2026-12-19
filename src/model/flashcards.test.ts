@@ -135,3 +135,100 @@ test("a fence opened on a list item hides its examples", () => {
     { front: "What is 9 − 4?", back: "5" },
   ]);
 });
+
+test("a fence inside a quote ends with the quote", () => {
+  const reply = [
+    "> ```text",
+    "> Q: Example",
+    "> A: Example",
+    "",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [{ front: "Real", back: "Answer" }]);
+  const nested = [
+    "> > ~~~",
+    "> > Q: Nested example",
+    "> Q: Still quoted",
+    "> A: Still quoted answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(nested), [
+    { front: "Still quoted", back: "Still quoted answer" },
+  ]);
+});
+
+test("long label numbers are compared exactly", () => {
+  assert.deepEqual(
+    practiceCards("Q9007199254740992: One\nA9007199254740993: Two"),
+    [],
+  );
+  assert.deepEqual(
+    practiceCards("Q9007199254740993: One\nA9007199254740993: Two"),
+    [{ front: "One", back: "Two" }],
+  );
+  assert.deepEqual(practiceCards("Q01: One\nA1: Two"), [
+    { front: "One", back: "Two" },
+  ]);
+});
+
+test("a fence inside a list item ends with the item", () => {
+  const bullet = [
+    "- ```",
+    "  Q: Example",
+    "  A: Example",
+    "",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(bullet), [{ front: "Real", back: "Answer" }]);
+  const ordered = [
+    "1. ~~~",
+    "   Q: Example",
+    "   A: Example",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(ordered), [{ front: "Real", back: "Answer" }]);
+  const quoted = [
+    "> - ```",
+    ">   Q: Example",
+    ">   A: Example",
+    "> Q: Real",
+    "> A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(quoted), [{ front: "Real", back: "Answer" }]);
+});
+
+test("a list item fence keeps its examples across blank and indented lines", () => {
+  const reply = [
+    "- ```",
+    "  Q: Example",
+    "",
+    "  A: Example",
+    "     Q: Deeper example",
+    "     A: Deeper example",
+    "  ```",
+    "- > ~~~",
+    "  > Q: Quoted example",
+    "  >",
+    "  > A: Quoted example",
+    "  > ~~~",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [{ front: "Real", back: "Answer" }]);
+});
+
+test("an unindented fence after a list item fence opens a new fence", () => {
+  const reply = [
+    "- ```",
+    "  Q: Example",
+    "```",
+    "Q: Hidden",
+    "A: Hidden",
+    "```",
+    "Q: Real",
+    "A: Answer",
+  ].join("\n");
+  assert.deepEqual(practiceCards(reply), [{ front: "Real", back: "Answer" }]);
+});
