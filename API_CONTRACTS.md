@@ -41,7 +41,7 @@ Save settings once before paid requests. limit_micros is a global lifetime limit
 
 Each paid call reserves serialized request bytes plus the output limit and 512 units of overhead at that rate. OpenAI allows 2048 completion tokens including reasoning. Other providers request 512. Reported tokens replace the estimate even if the reply is empty. HTTP 400, 401, 403, 404, 422 and 429 release the reservation. Ambiguous failures retain it. Never automatically retry an empty or uncertain response.
 
-Use errorCode(error) from src/ipc.ts to map rejections to stable codes. Handle BUDGET_EXCEEDED, INVALID_SETTINGS, CREDENTIAL_UNAVAILABLE, PROVIDER_REJECTED, PROVIDER_UNCONFIRMED and EMPTY_RESPONSE separately. IPC_FAILURE covers unrecognized transport or decoding errors. Never display raw error objects.
+Use errorCode(error) from src/ipc.ts to map rejections to stable codes. Handle BUDGET_EXCEEDED, INVALID_SETTINGS, CREDENTIAL_UNAVAILABLE, PROVIDER_REJECTED, PROVIDER_UNCONFIRMED, PROVIDER_UNREACHABLE and EMPTY_RESPONSE separately. PROVIDER_UNREACHABLE means the connection failed before the request was sent, so the reservation was released. IPC_FAILURE covers unrecognized transport or decoding errors. Never display raw error objects.
 
 ## School imports and permissions, schema v3
 
